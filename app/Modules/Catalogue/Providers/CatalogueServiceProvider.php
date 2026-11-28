@@ -3,6 +3,8 @@
 namespace App\Modules\Catalogue\Providers;
 
 use App\Modules\Catalogue\Capabilities\CatalogueCapabilities;
+use App\Modules\Catalogue\Filament\ProductPage;
+use App\Modules\Catalogue\Filament\ProductsPage;
 use App\Modules\Catalogue\Filament\SupplierPage;
 use App\Modules\Catalogue\Filament\SuppliersPage;
 use App\Modules\Catalogue\Models\Supplier;
@@ -25,10 +27,10 @@ final class CatalogueServiceProvider extends ServiceProvider
             $fields->declare((new Supplier)->getTable(), Supplier::PERSONAL_FIELDS);
         });
 
-        // The Suppliers pages join the staff console only; Filament appends them to Staff's own pages.
+        // The Products and Suppliers pages join the staff console only; Filament appends them to Staff's own pages.
         Panel::configureUsing(function (Panel $panel): void {
             if ($panel->getId() === ConsoleRail::PANEL) {
-                $panel->pages([SuppliersPage::class, SupplierPage::class]);
+                $panel->pages([ProductsPage::class, ProductPage::class, SuppliersPage::class, SupplierPage::class]);
             }
         });
     }

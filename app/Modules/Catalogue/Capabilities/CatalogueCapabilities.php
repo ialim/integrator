@@ -27,6 +27,12 @@ final class CatalogueCapabilities
     /** Choosing which onboarding checklist items approval needs: Admins only. */
     public const CONFIGURE_ONBOARDING = 'catalogue.onboarding.configure';
 
+    /** Opening the Products list and a Product's page: Finance and Operations, read-only for Finance. */
+    public const VIEW_PRODUCTS = 'catalogue.products.view';
+
+    /** Creating and editing Products and entering their Supplier Costs: Operations. */
+    public const RECORD_PRODUCTS = 'catalogue.products.record';
+
     public static function declareIn(CapabilityDeclarations $declarations): void
     {
         $declarations->declare(self::MANAGE_RANGES, 'Setting up Product Ranges');
@@ -34,5 +40,7 @@ final class CatalogueCapabilities
         $declarations->declare(self::RECORD_SUPPLIERS, 'Recording and editing Suppliers', CapabilityGroup::Operations);
         $declarations->declare(self::APPROVE_SUPPLIERS, 'Approving Suppliers');
         $declarations->declare(self::CONFIGURE_ONBOARDING, 'Changing the Supplier onboarding checklist');
+        $declarations->declare(self::VIEW_PRODUCTS, 'The Products pages', CapabilityGroup::Finance, CapabilityGroup::Operations);
+        $declarations->declare(self::RECORD_PRODUCTS, 'Creating and editing Products and their Supplier Costs', CapabilityGroup::Operations);
     }
 }

@@ -38,14 +38,13 @@ final class ProductRanges
     }
 
     /**
-     * How many Products the range holds. Always 0 until Products arrive
-     * (Story 2.3), which must then read the real count here, with its Product
-     * writes taking LockProductRange on the range they add to or move between,
-     * or the retire refusal no longer holds.
+     * How many Products the range holds, whatever their state. Every Product
+     * write that adds to or moves between ranges takes LockProductRange on
+     * them, so a range read under its lock cannot gain one meanwhile.
      */
     public function productCount(string $id): int
     {
-        return 0;
+        return app(Products::class)->countInRange($id);
     }
 
     /**

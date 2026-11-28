@@ -293,6 +293,11 @@ h3,
     color: var(--ledger-ink);
 }
 
+/* A field's prefix or suffix ("USD", "%"): Filament's grey is too faint on the sheet. */
+.fi-input-wrp .fi-input-wrp-label {
+    color: var(--ledger-ink-secondary);
+}
+
 .fi-fo-field-label-content {
     color: var(--ledger-ink);
     font-size: var(--ledger-text-small);
@@ -902,4 +907,73 @@ h3,
 .console-facts-grid div + div,
 .console-facts div + div {
     margin-block-start: var(--ledger-space-2);
+}
+
+/* The error summary at the top of a form (shared::error-summary): each error a link to its field. */
+
+.console-error-summary {
+    margin-block-end: var(--ledger-space-4);
+    padding: var(--ledger-space-3) var(--ledger-space-4);
+    background: var(--ledger-error-tint);
+    border: 1px solid var(--ledger-error);
+    border-inline-start-width: 4px;
+    border-radius: var(--ledger-radius-sm);
+}
+
+.console-error-summary:focus-visible,
+.console-error-summary:focus {
+    outline: var(--ledger-focus-width) solid var(--ledger-focus-ring);
+    outline-offset: var(--ledger-focus-gap);
+}
+
+.console-error-summary-heading {
+    font-family: var(--ledger-font-serif);
+    font-size: var(--ledger-text-heading);
+    font-weight: 700;
+    margin-block-end: var(--ledger-space-2);
+}
+
+.console-error-summary ul {
+    margin: 0;
+    padding-inline-start: var(--ledger-space-4);
+    list-style: disc;
+}
+
+.console-error-summary li + li {
+    margin-block-start: var(--ledger-space-1);
+}
+
+/* A Product's full-page form: the sections, the in-page section links, and the words "needed" and "Optional". */
+
+.console-sections {
+    margin-block-end: var(--ledger-space-4);
+}
+
+.console-sections ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--ledger-space-2) var(--ledger-space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.console-form-section {
+    margin-block-end: var(--ledger-space-4);
+}
+
+.console-form-section .fi-sc {
+    gap: var(--ledger-space-4);
+}
+
+.console-field-need {
+    font-weight: 400;
+    color: var(--ledger-ink-secondary);
+}
+
+.console-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--ledger-space-3);
 }

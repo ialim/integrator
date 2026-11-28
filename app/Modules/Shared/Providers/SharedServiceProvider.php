@@ -48,7 +48,7 @@ final class SharedServiceProvider extends ServiceProvider
     {
         // The console views every module's pages share: History, and the in-shell refusal.
         $this->loadViewsFrom(__DIR__.'/../Filament/views', 'shared');
-        // And the components they share: <x-shared::filter-chips>, <x-shared::checklist>.
+        // And the components they share: <x-shared::filter-chips>, <x-shared::checklist>, <x-shared::error-summary>.
         Blade::anonymousComponentPath(__DIR__.'/../Filament/views/components', 'shared');
 
         if (! $this->app->environment('staging')) {

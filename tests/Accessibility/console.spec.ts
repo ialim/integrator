@@ -4,20 +4,21 @@ import { expectNoSidewaysScroll, expectNoViolations } from './checks';
 import { totp } from './totp';
 
 /*
- * The staff console's accessibility criteria (Stories 1.3 to 1.6, 2.1 and 2.2),
+ * The staff console's accessibility criteria (Stories 1.3 to 1.6 and 2.1 to 2.3),
  * including the Staff page's dialogs, the Pricing and rules page's dialogs,
- * the Suppliers list and a Supplier's page with their dialogs,
+ * the Suppliers list and a Supplier's page with their dialogs, the Products
+ * list and a Product's full-page form with its error summary and draft,
  * the session warning and its dialog, and the phone notice,
  * against a fresh database holding the founder's Admin, one invited
  * Operations account, one active Operations account with Support duties
- * Off, one active Finance account, two Product Ranges and three Suppliers
- * (`app:seed-test-state first-admin invited-staff active-operations
- * active-finance product-ranges suppliers`).
+ * Off, one active Finance account, two Product Ranges, three Suppliers and
+ * two draft Products (`app:seed-test-state first-admin invited-staff
+ * active-operations active-finance product-ranges suppliers products`).
  * The test values match database/factories/Staff/FirstAdminFactory.php,
  * StaffAccountFactory.php, InvitedStaffScenario.php,
  * ActiveOperationsScenario.php, ActiveFinanceScenario.php and
- * database/factories/Catalogue/ProductRangesScenario.php and
- * SuppliersScenario.php.
+ * database/factories/Catalogue/ProductRangesScenario.php,
+ * SuppliersScenario.php and ProductsScenario.php.
  */
 const email = process.env.A11Y_STAFF_EMAIL ?? 'founder@example.test';
 const password = process.env.A11Y_STAFF_PASSWORD ?? 'ledger-test-password';
@@ -792,6 +793,153 @@ test('the Suppliers pages as Operations: add and edit, no approve or settings bu
     await expect(page.locator('main [disabled], main [aria-disabled="true"]')).toHaveCount(0);
     await expectNoViolations(page, 'a Supplier for Operations');
     await expectWorksAt200PercentZoom(page, 'a Supplier for Operations');
+});
+
+test('the Products pages as Operations: the list, the full-page form in words, the error summary, 200% zoom, and a draft kept when the session ends', async ({
+    page,
+    context,
+}) => {
+    const signInAsOperations = async (): Promise<void> => {
+        await waitForNextCode();
+        await firstStep(page, { email: operationsEmail, password: operationsPassword });
+        await page.getByRole('textbox', { name: 'Code from your authenticator app' }).fill(totp(operationsSecret));
+    };
+
+    await signInAsOperations();
+    await page.waitForURL('**/console/today');
+
+    // The list: first in the Catalogue group, its columns, and "Add a product".
+    await page.goto('/console/products');
+    await expectOneTopHeading(page);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Products');
+    await expect(railList(page, 'Catalogue').getByRole('link', { name: 'Products' })).toHaveAttribute(
+        'aria-current',
+        'page',
+    );
+    await expect(page.getByRole('table').getByRole('columnheader')).toHaveText([
+        'SKU',
+        'Product',
+        'Range',
+        'Status',
+        'Active supplier',
+    ]);
+    await expect(page.getByRole('row', { name: /CAM-0415/ })).toContainText('Draft');
+    await expect(page.getByRole('row', { name: /NVR-0208/ })).toContainText('None yet');
+    await expect(page.getByRole('link', { name: 'Add a product' })).toBeVisible();
+    await expectNoViolations(page, 'the Products list');
+    await expectWorksAt200PercentZoom(page, 'the Products list');
+
+    // A complete Product: its Supplier Costs, and Admin's values as text with no control.
+    await page.getByRole('link', { name: 'NVR-0208' }).click();
+    await page.waitForURL('**/console/products/*');
+    await expectOneTopHeading(page);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('NVR-0208 · 8-channel PoE NVR, 2 TB drive');
+    for (const section of [
+        'Identity',
+        'Measures',
+        'Returns and compliance',
+        'Lifecycle and cost',
+        'Stock and content',
+    ]) {
+        await expect(page.getByRole('heading', { level: 2, name: section })).toBeVisible();
+    }
+    const costs = page.getByRole('table', { name: 'Supplier Costs, in US dollars' });
+    await expect(costs.getByRole('row', { name: /Northgate Distribution/ })).toContainText('USD 96.50');
+    await expect(costs.getByRole('row', { name: /Sentinel Imports/ })).toContainText('USD 99.00');
+    await expect(page.locator('[data-platform-markup]')).toContainText('25%, from Recorders');
+    await expect(page.locator('[data-platform-markup]')).toContainText('Admin sets this');
+    await expect(page.locator('[data-active-supplier]')).toContainText('None yet');
+    await expect(page.locator('[data-admins-values]').locator('input, select, button')).toHaveCount(0);
+    await expectNoViolations(page, 'a complete Product');
+
+    // "Set a cost…": a cost of zero is refused beside its field.
+    const dialog = page.locator('.fi-modal-open .fi-modal-window');
+    await page.getByRole('button', { name: 'Set a cost…' }).click();
+    await expect(dialog.getByRole('heading', { name: 'Set a Supplier Cost for NVR-0208' })).toBeVisible();
+    await dialog.getByLabel('Supplier').selectOption({ label: 'Brightwave Wholesale Ltd' });
+    await dialog.getByLabel('Cost, in US dollars').fill('0');
+    await dialog.getByRole('button', { name: 'Set the cost' }).click();
+    await expectErrorTiedToField(page, dialog.getByLabel('Cost, in US dollars'), 'A Supplier Cost must be above zero.');
+    await expectNoViolations(page, 'the Set a cost dialog with an error');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // Adding a Product: an empty save lists what saving needs, at the top and beside each field.
+    const summary = page.locator('[data-error-summary]');
+    await page.goto('/console/products/new');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Add a product');
+    await expect(page.getByLabel('SKU needed to save')).toBeVisible();
+    await page.getByRole('button', { name: 'Save the draft' }).click();
+    await expect(summary).toBeFocused();
+    await expect(summary.getByRole('heading')).toHaveText('There are 3 problems. Nothing was saved.');
+    await expectErrorTiedToField(page, page.getByLabel('Name needed to save'), "Enter the Product's name.");
+    await expectNoViolations(page, 'adding a Product after a failed save');
+    await expectWorksAt200PercentZoom(page, 'adding a Product after a failed save');
+
+    // A Product with gaps: every label says needed or Optional in words, and no answer is preselected.
+    // The browser's clock is installed first (it keeps running), so the session's end can be reached below.
+    await page.clock.install();
+    await page.goto('/console/products');
+    await page.getByRole('link', { name: 'CAM-0415' }).click();
+    await page.waitForURL('**/console/products/*');
+    const productUrl = page.url();
+    for (const question of [
+        'Is it serialised? needed',
+        'Is it a special order? needed',
+        'Is it end-of-life? needed',
+        'Is it refurbished or a demonstration unit? needed',
+        'Is it software or a licence? needed',
+    ]) {
+        await expect(page.getByRole('radiogroup', { name: question })).toBeVisible();
+    }
+    await expect(page.locator('main input[type="radio"]:checked')).toHaveCount(0);
+    await expect(page.getByLabel('Compliance reference needed for this range')).toBeVisible();
+    await expect(page.getByLabel('Serial format Optional')).toBeVisible();
+    await expectNoViolations(page, 'a Product with gaps');
+    await expectWorksAt200PercentZoom(page, 'a Product with gaps');
+
+    // A failed save: focus moves to the summary, each error links to its field, the same words sit
+    // beside it, and every typed value stays.
+    const brand = page.getByLabel('Brand needed');
+    const packSize = page.getByLabel('Pack size needed');
+    const warranty = page.getByLabel('Warranty Period, in months needed, or None');
+    const none = page.getByLabel('None: it has no warranty');
+    await brand.fill('Northgate Vision');
+    await packSize.fill('0');
+    await warranty.fill('24');
+    await none.check();
+    await page.getByRole('button', { name: 'Save the draft' }).click();
+    await expect(summary).toBeFocused();
+    await expect(summary.getByRole('heading')).toHaveText('There are 2 problems. Nothing was saved.');
+    await expectErrorTiedToField(page, packSize, 'Enter the pack size as a whole number, 1 or more.');
+    await expectErrorTiedToField(page, warranty, 'Give the Warranty Period in months or tick None, not both.');
+    await summary.getByRole('link', { name: 'Enter the pack size as a whole number, 1 or more.' }).click();
+    await expect(packSize).toBeFocused();
+    await expect(packSize).toHaveValue('0');
+    await expect(brand).toHaveValue('Northgate Vision');
+    await expectNoViolations(page, 'a Product after a failed save');
+    await expectWorksAt200PercentZoom(page, 'a Product after a failed save');
+
+    // The session ends with those values unsaved: 12 hours pass, the console's script keeps them as a draft
+    // and reloads, the server (holding no session now) asks for a sign-in, and the draft is offered back.
+    await context.clearCookies();
+    await page.clock.fastForward('12:01:00');
+    await page.waitForURL('**/console/login');
+    await signInAsOperations();
+    await page.waitForURL(/\/console\/(today|products\/.+)$/);
+
+    if (page.url() !== productUrl) {
+        await page.goto(productUrl);
+    }
+
+    const banner = page.locator('[data-draft-banner]');
+    await expect(banner).toBeVisible();
+    await expect(brand).toHaveValue('Northgate');
+    await banner.getByRole('button', { name: 'Put them back' }).click();
+    await expect(brand).toHaveValue('Northgate Vision');
+    await expect(packSize).toHaveValue('0');
+    await expect(warranty).toHaveValue('24');
+    await expect(none).toBeChecked();
 });
 
 test('with the app installed: the console still signs in and works, every page and Livewire call answered by the server', async ({

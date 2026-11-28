@@ -26,6 +26,8 @@ final class AuditWords
         'pricing_settings' => 'Pricing setting',
         'suppliers' => 'Supplier',
         'onboarding_checklist_items' => 'Onboarding checklist item',
+        'products' => 'Product',
+        'supplier_costs' => 'Supplier Cost',
     ];
 
     public function __construct(private readonly ActorNames $actorNames) {}

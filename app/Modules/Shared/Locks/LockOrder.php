@@ -20,6 +20,8 @@ final class LockOrder
         // Catalogue: a Supplier, then the onboarding checklist's settings it is approved against.
         'supplier',
         'onboarding_setting',
+        // Catalogue: a Product and its Supplier Costs, after the range it is added to or moves between.
+        'product',
     ];
 
     public static function rank(string $root): int

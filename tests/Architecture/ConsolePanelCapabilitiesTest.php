@@ -1,5 +1,7 @@
 <?php
 
+use App\Modules\Catalogue\Filament\ProductPage;
+use App\Modules\Catalogue\Filament\ProductsPage;
 use App\Modules\Catalogue\Filament\SupplierPage;
 use App\Modules\Catalogue\Filament\SuppliersPage;
 use App\Modules\Pricing\Filament\PricingAndRules;
@@ -94,5 +96,7 @@ it('walks the Staff page, Today, sign-in and invitation pages, and the pages oth
         ->toContain(PricingAndRules::class)
         ->toContain(SuppliersPage::class)
         ->toContain(SupplierPage::class)
+        ->toContain(ProductsPage::class)
+        ->toContain(ProductPage::class)
         ->and($panel->getResources())->toContain(StaffResource::class);
 });

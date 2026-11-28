@@ -108,13 +108,10 @@ final class Suppliers
         return null;
     }
 
-    /**
-     * How many Products the Supplier supplies. Always 0 until Products
-     * arrive (Story 2.3), which must then read the real count here.
-     */
+    /** How many Products the Supplier has a Supplier Cost for. */
     public function productCount(string $id): int
     {
-        return 0;
+        return app(Products::class)->countForSupplier($id);
     }
 
     /**

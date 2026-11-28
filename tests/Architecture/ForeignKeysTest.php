@@ -1,5 +1,7 @@
 <?php
 
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\Architecture\Support\ForeignKeyScanner;
 use Tests\Architecture\Support\RealScans;
 use Tests\Architecture\Support\Violation;
@@ -45,3 +47,23 @@ it('catches a cross-module foreign key planted in a real module migration', func
 
     expect(RealScans::withPlanted($relative, $code, RealScans::foreignKeys(...)))->toBe(["{$relative}:11"]);
 });
+
+it('restricts deleting a range, a Product or a Supplier that Products and Supplier Costs point at, in the database', function () {
+    $actions = collect(DB::select(<<<'SQL'
+        SELECT conrelid::regclass::text AS from_table, confrelid::regclass::text AS to_table, confdeltype
+        FROM pg_constraint
+        WHERE contype = 'f' AND conrelid::regclass::text IN ('products', 'supplier_costs')
+        SQL))
+        ->map(fn (object $key): string => "{$key->from_table} -> {$key->to_table}: {$key->confdeltype}")
+        ->sort()
+        ->values()
+        ->all();
+
+    // "r" is ON DELETE RESTRICT.
+    expect($actions)->toBe([
+        'products -> product_ranges: r',
+        'products -> suppliers: r',
+        'supplier_costs -> products: r',
+        'supplier_costs -> suppliers: r',
+    ]);
+})->uses(RefreshDatabase::class);

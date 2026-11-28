@@ -2,6 +2,7 @@
 
 use App\Console\Commands\SeedTestState;
 use App\Modules\Catalogue\Queries\ProductRanges;
+use App\Modules\Catalogue\Queries\Products;
 use App\Modules\Catalogue\Queries\Suppliers;
 use App\Modules\Pricing\Queries\PricingRules;
 use App\Modules\Staff\Models\StaffMember;
@@ -9,6 +10,7 @@ use App\Modules\Staff\Models\StaffRole;
 use App\Modules\Staff\StatusTables\StaffAccountStatus;
 use Database\Factories\ActionFactory;
 use Database\Factories\Catalogue\ProductRangesScenario;
+use Database\Factories\Catalogue\ProductsScenario;
 use Database\Factories\Catalogue\SuppliersScenario;
 use Database\Factories\Staff\ActiveFinanceScenario;
 use Database\Factories\Staff\ActiveOperationsScenario;
@@ -113,4 +115,25 @@ it('seeds three Suppliers through Actions: approved, approved with a reason, and
     // Seeding again adds nothing.
     $this->artisan('app:seed-test-state', ['scenarios' => ['suppliers']])->assertSuccessful();
     expect(app(Suppliers::class)->list())->toHaveCount(3);
+});
+
+it('seeds two draft Products through Actions: one with gaps, one complete with two Supplier Costs', function () {
+    $this->artisan('app:seed-test-state', ['scenarios' => ['first-admin', 'product-ranges', 'suppliers', 'products']])->assertSuccessful();
+
+    $bySku = [];
+
+    foreach (app(Products::class)->list() as $row) {
+        $bySku[$row->sku] = app(Products::class)->find($row->id);
+    }
+
+    expect(array_keys($bySku))->toBe([ProductsScenario::WITH_GAPS, ProductsScenario::COMPLETE])
+        ->and($bySku[ProductsScenario::WITH_GAPS]?->detail('is_serialised'))->toBeNull()
+        ->and($bySku[ProductsScenario::WITH_GAPS]?->complianceNeeded)->toBeTrue()
+        ->and($bySku[ProductsScenario::WITH_GAPS]?->costs)->toBe([])
+        ->and($bySku[ProductsScenario::COMPLETE]?->rangeName)->toBe('Recorders')
+        ->and(array_map(fn ($cost) => $cost->words(), $bySku[ProductsScenario::COMPLETE]->costs ?? []))->toBe(['USD 96.50', 'USD 99.00']);
+
+    // Seeding again adds nothing.
+    $this->artisan('app:seed-test-state', ['scenarios' => ['products']])->assertSuccessful();
+    expect(app(Products::class)->list())->toHaveCount(2);
 });

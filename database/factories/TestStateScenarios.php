@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use Database\Factories\Catalogue\ProductRangesScenario;
+use Database\Factories\Catalogue\ProductsScenario;
 use Database\Factories\Catalogue\SuppliersScenario;
 use Database\Factories\Staff\ActiveFinanceScenario;
 use Database\Factories\Staff\ActiveOperationsScenario;
@@ -29,6 +30,7 @@ final class TestStateScenarios
             'active-finance' => ActiveFinanceScenario::class,
             'product-ranges' => ProductRangesScenario::class,
             'suppliers' => SuppliersScenario::class,
+            'products' => ProductsScenario::class,
         ];
     }
 }
