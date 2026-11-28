@@ -9,3 +9,6 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-2-1-admin-sets-up-product-ranges-and-their-markup.md`
   summary: List dialog errors at the top of the form as well as beside each field, in the console's dialogs (Staff's and Pricing and rules').
   evidence: The Epic 2 accessibility rule asks for both. Epic 1's Staff dialogs and the new Pricing dialogs show errors only beside the field (review finding 20).
+- source_spec: `_bmad-output/implementation-artifacts/spec-2-4-a-product-goes-live-and-leaves.md`
+  summary: An edit to an active Product does not lock its Product Range, so a range's compliance flag changing from None at the same moment can let the edit clear the compliance reference past the go-live check, and no database constraint covers it.
+  evidence: Reported by the 2.4 implementer; EditProduct takes LockProduct only for a non-range change, and products_live_check does not mention compliance. Settled by locking the range in EditProduct on an active Product, or by EditProductRange refusing a compliance change while live Products lack a reference.

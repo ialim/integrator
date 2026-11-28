@@ -436,16 +436,19 @@ it('shows the markup from the range and the Active Supplier as Admin\'s', functi
         ->and($product?->activeSupplierWords())->toBe('None yet');
 });
 
-it('lists Products by SKU with their range, state and Active Supplier', function () {
+it('lists Products by SKU with their brand, model, state and Active Supplier', function () {
     [, $operations, $range] = productSetUp();
-    draftProduct($operations, $range);
+    draftProduct($operations, $range, ['brand' => 'Northgate', 'model' => 'BL8P']);
     draftProduct($operations, $range, ['sku' => 'cam-0399', 'name' => '2MP analogue dome camera']);
 
     $rows = app(Products::class)->list();
 
     expect(array_map(fn ($row) => $row->sku, $rows))->toBe(['cam-0399', 'CAM-0415'])
-        ->and($rows[0]->rangeName)->toBe('IP cameras')
+        ->and($rows[1]->brand)->toBe('Northgate')
+        ->and($rows[1]->model)->toBe('BL8P')
+        ->and($rows[0]->brand)->toBeNull()
         ->and($rows[0]->statusLabel)->toBe('Draft')
+        ->and($rows[0]->saleWords())->toBe('Not on sale')
         ->and($rows[0]->activeSupplierWords())->toBe('None yet');
 });
 

@@ -117,7 +117,7 @@ it('seeds three Suppliers through Actions: approved, approved with a reason, and
     expect(app(Suppliers::class)->list())->toHaveCount(3);
 });
 
-it('seeds two draft Products through Actions: one with gaps, one complete with two Supplier Costs', function () {
+it('seeds four Products through Actions: a draft with gaps, an active one, a quarantined one and a discontinued one', function () {
     $this->artisan('app:seed-test-state', ['scenarios' => ['first-admin', 'product-ranges', 'suppliers', 'products']])->assertSuccessful();
 
     $bySku = [];
@@ -126,14 +126,20 @@ it('seeds two draft Products through Actions: one with gaps, one complete with t
         $bySku[$row->sku] = app(Products::class)->find($row->id);
     }
 
-    expect(array_keys($bySku))->toBe([ProductsScenario::WITH_GAPS, ProductsScenario::COMPLETE])
+    expect(array_keys($bySku))->toBe([ProductsScenario::WITH_GAPS, ProductsScenario::DISCONTINUED, ProductsScenario::COMPLETE, ProductsScenario::QUARANTINED])
         ->and($bySku[ProductsScenario::WITH_GAPS]?->detail('is_serialised'))->toBeNull()
         ->and($bySku[ProductsScenario::WITH_GAPS]?->complianceNeeded)->toBeTrue()
         ->and($bySku[ProductsScenario::WITH_GAPS]?->costs)->toBe([])
+        ->and($bySku[ProductsScenario::WITH_GAPS]?->isDraft())->toBeTrue()
+        ->and($bySku[ProductsScenario::WITH_GAPS]?->progressWords())->toBe('1 of 6 clear')
         ->and($bySku[ProductsScenario::COMPLETE]?->rangeName)->toBe('Recorders')
-        ->and(array_map(fn ($cost) => $cost->words(), $bySku[ProductsScenario::COMPLETE]->costs ?? []))->toBe(['USD 96.50', 'USD 99.00']);
+        ->and($bySku[ProductsScenario::COMPLETE]?->lifecycleWords())->toBe('Active · On sale')
+        ->and($bySku[ProductsScenario::COMPLETE]?->activeSupplierWords())->toBe(SuppliersScenario::APPROVED)
+        ->and(array_map(fn ($cost) => $cost->words(), $bySku[ProductsScenario::COMPLETE]->costs ?? []))->toBe(['USD 96.50', 'USD 99.00'])
+        ->and($bySku[ProductsScenario::QUARANTINED]?->quarantineReason)->toBe(ProductsScenario::QUARANTINE_REASON)
+        ->and($bySku[ProductsScenario::DISCONTINUED]?->isDiscontinued())->toBeTrue();
 
     // Seeding again adds nothing.
     $this->artisan('app:seed-test-state', ['scenarios' => ['products']])->assertSuccessful();
-    expect(app(Products::class)->list())->toHaveCount(2);
+    expect(app(Products::class)->list())->toHaveCount(4);
 });

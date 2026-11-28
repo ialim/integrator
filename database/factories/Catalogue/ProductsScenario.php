@@ -2,6 +2,10 @@
 
 namespace Database\Factories\Catalogue;
 
+use App\Modules\Catalogue\Actions\DiscontinueProduct;
+use App\Modules\Catalogue\Actions\MakeProductActive;
+use App\Modules\Catalogue\Actions\QuarantineProduct;
+use App\Modules\Catalogue\Actions\SetFirstActiveSupplier;
 use App\Modules\Catalogue\Actions\SetSupplierCost;
 use App\Modules\Catalogue\Queries\ProductRanges;
 use App\Modules\Catalogue\Queries\Products;
@@ -12,19 +16,32 @@ use Database\Factories\Staff\FirstAdminFactory;
 use LogicException;
 
 /**
- * Two draft Products, through the Catalogue Actions by the founder's Admin:
- * CAM-0415 in IP cameras with gaps (only its identity is given, and the
- * range needs a compliance reference), and NVR-0208 in Recorders with every
- * field answered and two Supplier Costs, so the Products pages have both to
- * check. Adds the two ranges and the three Suppliers first when they are
- * missing; adds nothing when the Products are already there. Test values
- * only.
+ * Four Products, through the Catalogue Actions by the founder's Admin, so
+ * the Products pages have each state to check:
+ *
+ * - CAM-0415 in IP cameras, a draft with gaps (only its identity is given,
+ *   the range needs a compliance reference, and it has no Active Supplier);
+ * - NVR-0208 in Recorders, active, every field answered, two Supplier Costs
+ *   and Northgate as its Active Supplier;
+ * - NVR-0416 in Recorders, active and quarantined, with its reason;
+ * - NVR-0104 in Recorders, discontinued, with its reason.
+ *
+ * Adds the two ranges and the three Suppliers first when they are missing;
+ * adds nothing when the Products are already there. Test values only.
  */
 final class ProductsScenario
 {
     public const WITH_GAPS = 'CAM-0415';
 
     public const COMPLETE = 'NVR-0208';
+
+    public const QUARANTINED = 'NVR-0416';
+
+    public const DISCONTINUED = 'NVR-0104';
+
+    public const QUARANTINE_REASON = 'A batch failed its power-on test at goods-in; held until the Supplier replies.';
+
+    public const DISCONTINUE_REASON = 'Replaced by the 8-channel NVR-0208; the maker has stopped the 4-channel model.';
 
     public function __invoke(): void
     {
@@ -47,6 +64,7 @@ final class ProductsScenario
         }
 
         $range = fn (string $name): string => $ranges[$name] ?? throw new LogicException("The {$name} range is missing.");
+        $northgate = $suppliers[SuppliersScenario::APPROVED] ?? throw new LogicException('The approved Supplier is missing.');
 
         if (! in_array(self::WITH_GAPS, $existing, true)) {
             ProductFactory::new()->create(['actor' => $admin, 'details' => [
@@ -58,13 +76,29 @@ final class ProductsScenario
             ]]);
         }
 
+        // Live: every line clear, bought from Northgate.
+        $live = function (array $details, string $cost) use ($admin, $range, $northgate): string {
+            $product = ProductFactory::new()->create(['actor' => $admin, 'details' => [...ProductFactory::COMPLETE, ...$details, 'product_range_id' => $range('Recorders')]]);
+            app(SetSupplierCost::class)->handle($admin, $product->id, $northgate, $cost);
+            app(SetFirstActiveSupplier::class)->handle($admin, $product->id, $northgate);
+            app(MakeProductActive::class)->handle($admin, $product->id);
+
+            return $product->id;
+        };
+
         if (! in_array(self::COMPLETE, $existing, true)) {
-            $product = ProductFactory::new()->create(['actor' => $admin, 'details' => [
-                ...ProductFactory::COMPLETE,
-                'product_range_id' => $range('Recorders'),
-            ]]);
-            app(SetSupplierCost::class)->handle($admin, $product->id, $suppliers[SuppliersScenario::APPROVED], '96.50');
-            app(SetSupplierCost::class)->handle($admin, $product->id, $suppliers[SuppliersScenario::APPROVED_WITH_REASON], '99.00');
+            $id = $live([], '96.50');
+            app(SetSupplierCost::class)->handle($admin, $id, $suppliers[SuppliersScenario::APPROVED_WITH_REASON], '99.00');
+        }
+
+        if (! in_array(self::QUARANTINED, $existing, true)) {
+            $id = $live(['sku' => self::QUARANTINED, 'name' => '16-channel PoE NVR, 4 TB drive', 'model' => 'NV16P4', 'serial_format' => 'NV16P4-########'], '182.00');
+            app(QuarantineProduct::class)->handle($admin, $id, self::QUARANTINE_REASON);
+        }
+
+        if (! in_array(self::DISCONTINUED, $existing, true)) {
+            $id = $live(['sku' => self::DISCONTINUED, 'name' => '4-channel PoE NVR, 1 TB drive', 'model' => 'NV4P1', 'serial_format' => 'NV4P1-########'], '61.25');
+            app(DiscontinueProduct::class)->handle($admin, $id, self::DISCONTINUE_REASON);
         }
     }
 }

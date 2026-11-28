@@ -4,15 +4,18 @@ import { expectNoSidewaysScroll, expectNoViolations } from './checks';
 import { totp } from './totp';
 
 /*
- * The staff console's accessibility criteria (Stories 1.3 to 1.6 and 2.1 to 2.3),
+ * The staff console's accessibility criteria (Stories 1.3 to 1.6 and 2.1 to 2.4),
  * including the Staff page's dialogs, the Pricing and rules page's dialogs,
  * the Suppliers list and a Supplier's page with their dialogs, the Products
- * list and a Product's full-page form with its error summary and draft,
+ * list with its chips and search, and a Product's full-page form with its
+ * error summary and draft, its "Before it can go live" checklist and its
+ * lifecycle dialogs,
  * the session warning and its dialog, and the phone notice,
  * against a fresh database holding the founder's Admin, one invited
  * Operations account, one active Operations account with Support duties
  * Off, one active Finance account, two Product Ranges, three Suppliers and
- * two draft Products (`app:seed-test-state first-admin invited-staff
+ * four Products: a draft with gaps, an active one, a quarantined one and a
+ * discontinued one (`app:seed-test-state first-admin invited-staff
  * active-operations active-finance product-ranges suppliers products`).
  * The test values match database/factories/Staff/FirstAdminFactory.php,
  * StaffAccountFactory.php, InvitedStaffScenario.php,
@@ -795,10 +798,13 @@ test('the Suppliers pages as Operations: add and edit, no approve or settings bu
     await expectWorksAt200PercentZoom(page, 'a Supplier for Operations');
 });
 
-test('the Products pages as Operations: the list, the full-page form in words, the error summary, 200% zoom, and a draft kept when the session ends', async ({
+test('the Products pages as Operations: chips and search, the checklist in words, the off button and its reason, a reason dialog, the full-page form, the error summary, 200% zoom, and a draft kept when the session ends', async ({
     page,
     context,
 }) => {
+    // The longest test in the suite: give it room on a slow machine.
+    test.setTimeout(600_000);
+
     const signInAsOperations = async (): Promise<void> => {
         await waitForNextCode();
         await firstStep(page, { email: operationsEmail, password: operationsPassword });
@@ -819,14 +825,42 @@ test('the Products pages as Operations: the list, the full-page form in words, t
     await expect(page.getByRole('table').getByRole('columnheader')).toHaveText([
         'SKU',
         'Product',
-        'Range',
+        'Brand',
+        'Model',
         'Status',
         'Active supplier',
     ]);
     await expect(page.getByRole('row', { name: /CAM-0415/ })).toContainText('Draft');
-    await expect(page.getByRole('row', { name: /NVR-0208/ })).toContainText('None yet');
+    await expect(page.getByRole('row', { name: /CAM-0415/ })).toContainText('1 of 6 clear');
+    await expect(page.getByRole('row', { name: /NVR-0208/ })).toContainText('On sale');
+    await expect(page.getByRole('row', { name: /NVR-0208/ })).toContainText('Northgate Distribution Ltd');
+    await expect(page.getByRole('row', { name: /NVR-0104/ })).toContainText('Discontinued');
     await expect(page.getByRole('link', { name: 'Add a product' })).toBeVisible();
     await expectNoViolations(page, 'the Products list');
+
+    // The chips: toggle buttons with counts; Needs attention holds the quarantined Product only.
+    const chips = page.getByRole('group', { name: 'Show Products' });
+    await expect(chips.getByRole('button', { name: 'All · 4' })).toHaveAttribute('aria-pressed', 'true');
+    await chips.getByRole('button', { name: 'Needs attention · 1' }).click();
+    await expect(chips.getByRole('button', { name: 'Needs attention · 1' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('row', { name: /NVR-0416/ })).toContainText('Quarantined, not on sale');
+    await expect(page.getByRole('row', { name: /CAM-0415/ })).toHaveCount(0);
+    await chips.getByRole('button', { name: 'Drafts · 1' }).click();
+    await expect(page.getByRole('row', { name: /CAM-0415/ })).toContainText('1 of 6 clear');
+    await expect(page.getByRole('row', { name: /NVR-0208/ })).toHaveCount(0);
+    await chips.getByRole('button', { name: 'All · 4' }).click();
+    await expect(page.getByRole('row', { name: /NVR-0208/ })).toBeVisible();
+
+    // Search: a near SKU still finds the Product, closest first; no match is said in words.
+    const search = page.getByLabel('Search by SKU, name, brand or model');
+    await search.fill('CAM-0145');
+    await expect(page.getByRole('table')).toContainText('matching "CAM-0145"');
+    await expect(page.getByRole('table').getByRole('row').nth(1)).toContainText('CAM-0415');
+    await expectNoViolations(page, 'the Products list, searched');
+    await search.fill('router');
+    await expect(page.getByRole('table')).toContainText('No Products match "router".');
+    await search.fill('');
+    await expect(page.getByRole('row', { name: /NVR-0208/ })).toBeVisible();
     await expectWorksAt200PercentZoom(page, 'the Products list');
 
     // A complete Product: its Supplier Costs, and Admin's values as text with no control.
@@ -848,8 +882,13 @@ test('the Products pages as Operations: the list, the full-page form in words, t
     await expect(costs.getByRole('row', { name: /Sentinel Imports/ })).toContainText('USD 99.00');
     await expect(page.locator('[data-platform-markup]')).toContainText('25%, from Recorders');
     await expect(page.locator('[data-platform-markup]')).toContainText('Admin sets this');
-    await expect(page.locator('[data-active-supplier]')).toContainText('None yet');
+    await expect(page.locator('[data-active-supplier]')).toContainText('Northgate Distribution Ltd');
     await expect(page.locator('[data-admins-values]').locator('input, select, button')).toHaveCount(0);
+    await expect(page.locator('[data-lifecycle-status]')).toContainText('Active');
+    await expect(page.locator('[data-lifecycle-status]')).toContainText('On sale');
+    await expect(page.getByRole('list', { name: 'Before it can go live' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Make it active' })).toHaveCount(0);
+    await expect(page.getByLabel('Reason for the change needed')).toBeVisible();
     await expectNoViolations(page, 'a complete Product');
 
     // "Set a cost…": a cost of zero is refused beside its field.
@@ -863,6 +902,42 @@ test('the Products pages as Operations: the list, the full-page form in words, t
     await expectNoViolations(page, 'the Set a cost dialog with an error');
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // A lifecycle move asks for a reason, said who reads it; cancelled, nothing changes.
+    await page.getByRole('button', { name: 'Quarantine…' }).click();
+    await expect(dialog.getByRole('heading', { name: 'Quarantine NVR-0208?' })).toBeVisible();
+    await expect(dialog.getByLabel('Reason')).toHaveAttribute('required', /.*/);
+    await expect(dialog).toContainText('It stays Active but is taken off sale until it is released.');
+    await expectNoViolations(page, 'the Quarantine dialog');
+    await expectWorksAt200PercentZoom(page, 'the Quarantine dialog');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('[data-lifecycle-status]')).toContainText('On sale');
+
+    // A quarantined Product: Active, off sale, and the reason it was set in its own panel.
+    await page.goto('/console/products');
+    await page.getByRole('link', { name: 'NVR-0416' }).click();
+    await page.waitForURL('**/console/products/*');
+    await expectOneTopHeading(page);
+    await expect(page.locator('[data-lifecycle-status]')).toContainText('Quarantined, not on sale');
+    await expect(page.locator('[data-quarantine-reason]')).toContainText(
+        'A batch failed its power-on test at goods-in; held until the Supplier replies.',
+    );
+    await expect(page.getByRole('button', { name: 'Release from quarantine…' })).toBeVisible();
+    await expectNoViolations(page, 'a quarantined Product');
+    await expectWorksAt200PercentZoom(page, 'a quarantined Product');
+
+    // A discontinued Product: every value read as text, no move offered.
+    await page.goto('/console/products');
+    await page.getByRole('link', { name: 'NVR-0104' }).click();
+    await page.waitForURL('**/console/products/*');
+    await expectOneTopHeading(page);
+    await expect(page.locator('[data-lifecycle-status]')).toContainText('Discontinued');
+    await expect(
+        page.getByRole('button', { name: /Discontinue|Quarantine|Make it active|Save the changes/ }),
+    ).toHaveCount(0);
+    await expectNoViolations(page, 'a discontinued Product');
+    await expectWorksAt200PercentZoom(page, 'a discontinued Product');
 
     // Adding a Product: an empty save lists what saving needs, at the top and beside each field.
     const summary = page.locator('[data-error-summary]');
@@ -895,6 +970,24 @@ test('the Products pages as Operations: the list, the full-page form in words, t
     await expect(page.locator('main input[type="radio"]:checked')).toHaveCount(0);
     await expect(page.getByLabel('Compliance reference needed for this range')).toBeVisible();
     await expect(page.getByLabel('Serial format Optional')).toBeVisible();
+
+    // "Before it can go live": each line read with its state in words, and "Make it active" off with its reason.
+    const goLive = page.getByRole('list', { name: 'Before it can go live' });
+    await expect(goLive.getByRole('listitem')).toHaveCount(6);
+    await expect(goLive.getByRole('listitem').first()).toContainText('A Product Range');
+    await expect(goLive.getByRole('listitem').first()).toContainText('Clear · IP cameras');
+    await expect(goLive.getByRole('listitem').nth(2)).toContainText('A Warranty Period or None');
+    await expect(goLive.getByRole('listitem').nth(2)).toContainText('Needs action: not given');
+    await expect(goLive.getByRole('listitem').last()).toContainText('Needs action: none chosen yet');
+    const activateOff = page.getByRole('button', { name: 'Make it active' });
+    await expect(activateOff).toHaveAttribute('aria-disabled', 'true');
+    await expect(activateOff).toHaveAccessibleDescription(/^Off because 5 lines need action:/);
+    await activateOff.focus();
+    expect(await focusRingWidth(page)).toBe('3px');
+    const activateWhy = page.locator('#product-activate-why');
+    await activateWhy.focus();
+    await expect(activateWhy).toBeFocused();
+    await expect(activateWhy).toContainText('Off because 5 lines need action');
     await expectNoViolations(page, 'a Product with gaps');
     await expectWorksAt200PercentZoom(page, 'a Product with gaps');
 
@@ -940,6 +1033,26 @@ test('the Products pages as Operations: the list, the full-page form in words, t
     await expect(packSize).toHaveValue('0');
     await expect(warranty).toHaveValue('24');
     await expect(none).toBeChecked();
+});
+
+test('the Products pages as Admin: the "Set the Active Supplier…" dialog, 200% zoom', async ({ page }) => {
+    test.setTimeout(600_000);
+    await waitForNextCode();
+    await firstStep(page);
+    await page.getByRole('textbox', { name: 'Code from your authenticator app' }).fill(totp(secret));
+    await page.waitForURL('**/console/today');
+
+    await page.goto('/console/products');
+    await page.getByRole('link', { name: 'CAM-0415' }).click();
+    await page.waitForURL('**/console/products/*');
+    const dialog = page.locator('.fi-modal-open .fi-modal-window');
+    await page.getByRole('button', { name: 'Set the Active Supplier…' }).click();
+    await expect(dialog.getByRole('heading', { name: 'Set the Active Supplier for CAM-0415' })).toBeVisible();
+    await expect(dialog.getByLabel('Active Supplier')).toBeVisible();
+    await expectNoViolations(page, 'the Set the Active Supplier dialog');
+    await expectWorksAt200PercentZoom(page, 'the Set the Active Supplier dialog');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 test('with the app installed: the console still signs in and works, every page and Livewire call answered by the server', async ({

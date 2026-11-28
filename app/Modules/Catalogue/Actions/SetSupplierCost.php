@@ -27,8 +27,9 @@ use Illuminate\Support\Str;
  * stored to four decimal places with the date it was set, from the Clock in
  * West Africa Time. The first cost from a Supplier needs no reason; every
  * later change needs one, kept in the audit row and shown in History. The
- * latest cost per Supplier is the current one. It never makes the Supplier
- * the Active Supplier: that is Admin's (Stories 2.4 and 2.16).
+ * latest cost per Supplier is the current one. A discontinued Product takes
+ * no cost. It never makes the Supplier the Active Supplier: that is
+ * Admin's ({@see SetFirstActiveSupplier}, and Story 2.16).
  */
 #[NeedsCapability(CatalogueCapabilities::RECORD_PRODUCTS)]
 final class SetSupplierCost extends ProductAction
@@ -60,7 +61,7 @@ final class SetSupplierCost extends ProductAction
             $current = $this->lockActor($actor);
             app(LockProduct::class)->handle($productId);
             $product = Product::query()->findOrFail($productId);
-            $this->move($product, 'status', 'edit');
+            $this->move($product, 'status', $this->editMoveFor($product));
 
             $supplier = Str::isUuid($supplierId) ? Supplier::query()->find(Str::lower($supplierId)) : null;
 

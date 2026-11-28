@@ -3,13 +3,19 @@
 namespace App\Modules\Catalogue\Filament;
 
 use App\Modules\Catalogue\Actions\CreateProduct;
+use App\Modules\Catalogue\Actions\DiscontinueProduct;
 use App\Modules\Catalogue\Actions\EditProduct;
 use App\Modules\Catalogue\Actions\InvalidProductDetails;
+use App\Modules\Catalogue\Actions\MakeProductActive;
 use App\Modules\Catalogue\Actions\ProductAction;
+use App\Modules\Catalogue\Actions\QuarantineProduct;
+use App\Modules\Catalogue\Actions\ReleaseFromQuarantine;
+use App\Modules\Catalogue\Actions\SetFirstActiveSupplier;
 use App\Modules\Catalogue\Actions\SetSupplierCost;
 use App\Modules\Catalogue\Capabilities\CatalogueCapabilities;
 use App\Modules\Catalogue\Queries\ProductRecord;
 use App\Modules\Catalogue\Queries\Products;
+use App\Modules\Catalogue\StatusTables\ProductStatus;
 use App\Modules\Shared\Capabilities\NeedsCapability;
 use App\Modules\Shared\Contracts\Clock;
 use App\Modules\Shared\Filament\AuditHistory;
@@ -50,10 +56,18 @@ use Livewire\Attributes\Locked;
  * so the session-draft hook (resources/console/session.ts) keeps them when a
  * session ends.
  *
- * Lifecycle and cost holds the Supplier Costs table and "Set a cost…", and
- * shows the Platform Markup and the Active Supplier as text with "Admin
- * sets this": no control changes them, and no Product Action takes them.
- * Finance reads every value as text.
+ * Lifecycle and cost holds the Product's state, a draft's "Before it can go
+ * live" checklist (each line Clear or Needs action, in words), and the
+ * lifecycle buttons: only the moves ProductStatus::moves() allows from its
+ * state are offered. "Make it active" is always shown on a draft; while a
+ * line needs action it is dashed and off, with its reason beside it.
+ * Discontinue, Quarantine and Release each ask for a reason. It also holds
+ * the Supplier Costs table and "Set a cost…", and the Platform Markup and
+ * the Active Supplier as text with "Admin sets this"; an Admin sets a
+ * draft's first Active Supplier with "Set the Active Supplier…".
+ *
+ * Editing an active Product needs a reason; a discontinued one is read
+ * only. Finance reads every value as text.
  */
 #[NeedsCapability(CatalogueCapabilities::VIEW_PRODUCTS)]
 final class ProductPage extends Page
@@ -70,6 +84,16 @@ final class ProductPage extends Page
     public const NOT_FOUND = ProductsPage::NOT_FOUND;
 
     public const ADMIN_SETS_THIS = 'Admin sets this';
+
+    public const LIFECYCLE_ROLES = 'Operations and Admins make Products active, discontinue and quarantine them.';
+
+    /** The lifecycle moves and the button each is offered as. */
+    public const MOVE_ACTIONS = [
+        ProductStatus::ACTIVATE => 'makeActive',
+        ProductStatus::QUARANTINE => 'quarantine',
+        ProductStatus::RELEASE => 'release',
+        ProductStatus::DISCONTINUE => 'discontinue',
+    ];
 
     /** The sections, in order: id => heading. */
     public const SECTIONS = [
@@ -168,7 +192,48 @@ final class ProductPage extends Page
 
         return $this->isNew()
             ? 'It is saved as a draft. Only the SKU, the name and the range are needed to save it; fill in the rest now or later.'
-            : ($this->record()->statusLabel ?? 'Draft').' · Not on sale.';
+            : ($this->record()?->lifecycleWords() ?? 'Draft · Not on sale').'.';
+    }
+
+    /** Whether the details can be changed here: a new or a saved draft or active Product, by a member who records Products. */
+    public function canEdit(): bool
+    {
+        return $this->canRecord() && ($this->isNew() || $this->record()?->isDiscontinued() === false);
+    }
+
+    /**
+     * Whether the table allows $move from the Product's state, and its
+     * quarantine flag lets it through: the only moves offered.
+     */
+    public function offers(string $move): bool
+    {
+        $product = $this->record();
+
+        if ($product === null || ! in_array($move, $product->state()->lifecycleMoves(), true)) {
+            return false;
+        }
+
+        return match ($move) {
+            ProductStatus::QUARANTINE => ! $product->quarantined,
+            ProductStatus::RELEASE => $product->quarantined,
+            default => true,
+        };
+    }
+
+    /**
+     * The checklist for the shared checklist component.
+     *
+     * @return list<array{label: string, clear: bool, words: string}>
+     */
+    public function goLiveItems(ProductRecord $product): array
+    {
+        $items = [];
+
+        foreach ($product->goLive as $line) {
+            $items[] = ['label' => $line->label, 'clear' => $line->clear, 'words' => $line->words()];
+        }
+
+        return $items;
     }
 
     public function record(): ?ProductRecord
@@ -245,6 +310,17 @@ final class ProductPage extends Page
         ]);
     }
 
+    /** The reason an edit to an active Product needs. */
+    public function reasonForm(Schema $schema): Schema
+    {
+        return $schema->statePath('data')->components([
+            Textarea::make('reason')->id('product-reason')
+                ->label(self::label('Reason for the change', 'needed'))
+                ->helperText('An active Product is on record as it was sold. Your reason is kept with the change, and shown in History to every staff member who opens this Product.')
+                ->rows(3),
+        ]);
+    }
+
     public function contentForm(Schema $schema): Schema
     {
         return $schema->statePath('data')->components([
@@ -272,9 +348,9 @@ final class ProductPage extends Page
                 return;
             }
 
-            $product = app(EditProduct::class)->handle($this->actor(), $this->product, $details);
+            $product = app(EditProduct::class)->handle($this->actor(), $this->product, $details, is_string($this->data['reason'] ?? null) ? $this->data['reason'] : null);
             $this->data = self::formValues($product);
-            $this->say("Saved the draft of {$product->sku}.");
+            $this->say($product->isDraft() ? "Saved the draft of {$product->sku}." : "Saved the changes to {$product->sku}, with your reason.");
         });
     }
 
@@ -289,7 +365,7 @@ final class ProductPage extends Page
         $bag = $this->getErrorBag();
         $summary = [];
 
-        foreach (Products::detailFields() as $field) {
+        foreach ([...Products::detailFields(), 'reason'] as $field) {
             $message = $bag->first('data.'.$field);
 
             if ($message === '') {
@@ -313,7 +389,7 @@ final class ProductPage extends Page
         return Action::make('setCost')
             ->label('Set a cost…')
             ->color('gray')
-            ->visible(fn (): bool => $this->canRecord() && ! $this->isNew())
+            ->visible(fn (): bool => $this->canEdit() && ! $this->isNew())
             ->modalHeading(fn (): string => 'Set a Supplier Cost for '.($this->record()->sku ?? 'the Product'))
             ->modalDescription(new HtmlString('<p>What will happen:</p><ul class="console-dialog-list">'
                 .'<li>The cost is stored in US dollars, to four decimal places, with today\'s date.</li>'
@@ -350,6 +426,136 @@ final class ProductPage extends Page
                     );
                     $cost = $product->costFrom(Str::lower((string) $data['supplier_id']));
                     $this->say('Set the cost from '.($cost->supplierName ?? 'the Supplier').' to '.($cost?->words() ?? '').'.');
+                });
+            });
+    }
+
+    public function makeActiveAction(): Action
+    {
+        return Action::make('makeActive')
+            ->label('Make it active')
+            ->color('gray')
+            ->visible(fn (): bool => $this->canChangeLifecycle() && $this->offers(ProductStatus::ACTIVATE) && $this->record()?->isReadyToGoLive() === true)
+            ->requiresConfirmation()
+            ->modalHeading(fn (): string => 'Make '.($this->record()->sku ?? 'the Product').' active?')
+            ->modalDescription($this->willHappen([
+                'It goes live: Active, and on sale.',
+                'From then on, every change to its details needs a reason, and it cannot go back to being a draft.',
+                'Your name and the time are recorded in the audit trail.',
+            ]))
+            ->modalSubmitActionLabel('Make it active')
+            ->modalCancelActionLabel('Cancel')
+            ->action(function (): void {
+                $this->attempt(function (): void {
+                    $product = app(MakeProductActive::class)->handle($this->actor(), $this->product);
+                    $this->data = self::formValues($product);
+                    $this->say("{$product->sku} is now active and on sale.");
+                });
+            });
+    }
+
+    public function quarantineAction(): Action
+    {
+        return $this->reasonedMove('quarantine', 'Quarantine…', ProductStatus::QUARANTINE, fn (string $sku): string => "Quarantine {$sku}?", [
+            'It stays Active but is taken off sale until it is released.',
+            'Your reason is shown on the Product while it is quarantined, and kept in History.',
+        ], 'Quarantine it', 'every staff member who opens this Product, while it is quarantined',
+            fn (string $reason) => app(QuarantineProduct::class)->handle($this->actor(), $this->product, $reason),
+            fn (ProductRecord $product): string => "{$product->sku} is quarantined and not on sale.");
+    }
+
+    public function releaseAction(): Action
+    {
+        return $this->reasonedMove('release', 'Release from quarantine…', ProductStatus::RELEASE, fn (string $sku): string => "Release {$sku} from quarantine?", [
+            'It goes back on sale.',
+            'Your reason is kept on record with the change and shown in History.',
+        ], 'Release it', 'every staff member who opens this Product',
+            fn (string $reason) => app(ReleaseFromQuarantine::class)->handle($this->actor(), $this->product, $reason),
+            fn (ProductRecord $product): string => "{$product->sku} is released from quarantine and on sale.");
+    }
+
+    public function discontinueAction(): Action
+    {
+        return $this->reasonedMove('discontinue', 'Discontinue…', ProductStatus::DISCONTINUE, fn (string $sku): string => "Discontinue {$sku}?", [
+            'It comes off sale for good. Discontinued is final: a replacement is a new Product with a new SKU.',
+            'Its details can no longer be changed.',
+            'Your reason is kept on record with the change and shown in History.',
+        ], 'Discontinue it', 'every staff member who opens this Product',
+            fn (string $reason) => app(DiscontinueProduct::class)->handle($this->actor(), $this->product, $reason),
+            fn (ProductRecord $product): string => "{$product->sku} is discontinued.");
+    }
+
+    public function setActiveSupplierAction(): Action
+    {
+        return Action::make('setActiveSupplier')
+            ->label('Set the Active Supplier…')
+            ->color('gray')
+            ->visible(fn (): bool => $this->canSetActiveSupplier() && $this->record()?->needsFirstActiveSupplier() === true)
+            ->modalHeading(fn (): string => 'Set the Active Supplier for '.($this->record()->sku ?? 'the Product'))
+            ->modalDescription(fn (): Htmlable => $this->willHappen([
+                'Only an approved Supplier with a Supplier Cost above zero for this Product can be chosen.',
+                'It is the Supplier this Product is bought from. Switching it later is a separate change.',
+                'Your name and the time are recorded in the audit trail.',
+                ...($this->activeSupplierChoices() === [] ? ['No approved Supplier has a Supplier Cost for it yet. Set one with "Set a cost…" first.'] : []),
+            ]))
+            ->modalWidth(Width::Large)
+            ->schema(fn (): array => [
+                Select::make('supplier_id')
+                    ->label('Active Supplier')
+                    ->options(fn (): array => $this->activeSupplierChoices())
+                    ->placeholder('Choose a Supplier')
+                    ->native(),
+            ])
+            ->modalSubmitActionLabel('Set the Active Supplier')
+            ->modalCancelActionLabel('Cancel')
+            ->action(function (array $data): void {
+                $this->attempt(function () use ($data): void {
+                    $product = app(SetFirstActiveSupplier::class)->handle($this->actor(), $this->product, (string) ($data['supplier_id'] ?? ''));
+                    $this->say("{$product->activeSupplierWords()} is now the Active Supplier of {$product->sku}.");
+                });
+            });
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function activeSupplierChoices(): array
+    {
+        return $this->isNew() ? [] : app(Products::class)->activeSupplierChoices($this->product);
+    }
+
+    /**
+     * A lifecycle move asked for in a dialog with a reason.
+     *
+     * @param  Closure(string): string  $heading  given the SKU
+     * @param  list<string>  $lines  what will happen
+     * @param  Closure(string): ProductRecord  $run  given the reason
+     * @param  Closure(ProductRecord): string  $done  what happened, in words
+     */
+    private function reasonedMove(string $name, string $label, string $move, Closure $heading, array $lines, string $submit, string $readers, Closure $run, Closure $done): Action
+    {
+        return Action::make($name)
+            ->label($label)
+            ->color('gray')
+            ->visible(fn (): bool => $this->canChangeLifecycle() && $this->offers($move))
+            ->modalHeading(fn (): string => $heading($this->record()->sku ?? 'the Product'))
+            ->modalDescription($this->willHappen($lines))
+            ->modalWidth(Width::Large)
+            ->schema([
+                Textarea::make('reason')
+                    ->label('Reason')
+                    ->helperText("Required. Kept on record with the change, and shown to {$readers}.")
+                    ->rows(3)
+                    ->required()
+                    ->validationMessages(['required' => 'Give a reason. It is kept on record with the change.']),
+            ])
+            ->modalSubmitActionLabel($submit)
+            ->modalCancelActionLabel('Cancel')
+            ->action(function (array $data) use ($run, $done): void {
+                $this->attempt(function () use ($data, $run, $done): void {
+                    $product = $run((string) ($data['reason'] ?? ''));
+                    $this->data = self::formValues($product);
+                    $this->say($done($product));
                 });
             });
     }
@@ -453,14 +659,15 @@ final class ProductPage extends Page
 
         $this->notice = null;
         $this->skuTakenBy = $e->takenBy;
-        $onForm = array_intersect_key($e->errors, ProductAction::DETAILS);
+        $fields = [...ProductAction::DETAILS, 'reason' => true];
+        $onForm = array_intersect_key($e->errors, $fields);
 
         foreach ($onForm as $field => $message) {
             $this->addError('data.'.$field, $message);
         }
 
         // A value no field offers, such as a markup: said in words, never silently dropped.
-        $offForm = array_diff_key($e->errors, ProductAction::DETAILS);
+        $offForm = array_diff_key($e->errors, $fields);
 
         if ($offForm !== []) {
             $this->say(implode(' ', $offForm), refusal: true);

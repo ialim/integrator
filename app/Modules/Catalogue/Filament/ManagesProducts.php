@@ -3,18 +3,22 @@
 namespace App\Modules\Catalogue\Filament;
 
 use App\Modules\Catalogue\Actions\CreateProduct;
+use App\Modules\Catalogue\Actions\MakeProductActive;
+use App\Modules\Catalogue\Actions\SetFirstActiveSupplier;
 use App\Modules\Shared\Capabilities\NeedsCapability;
 use App\Modules\Shared\Filament\ConsolePageGuard;
 use Filament\Facades\Filament;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\HtmlString;
 use Livewire\Attributes\Locked;
 use ReflectionClass;
 
 /**
- * What the Products list and a Product's page share: who may create and
- * edit (each Action says which capability it needs), the acting member, and
- * the notice above the page. The Actions refuse anyone out of role on the
- * server, whatever the screen shows.
+ * What the Products list and a Product's page share: who may press which
+ * button (each Action says which capability it needs), the acting member,
+ * and the notice above the page. The Actions refuse anyone out of role on
+ * the server, whatever the screen shows.
  */
 trait ManagesProducts
 {
@@ -28,7 +32,29 @@ trait ManagesProducts
     /** Whether the signed-in member may create and edit Products and set their Supplier Costs. */
     public function canRecord(): bool
     {
-        $attributes = (new ReflectionClass(CreateProduct::class))->getAttributes(NeedsCapability::class);
+        return self::mayCall(CreateProduct::class);
+    }
+
+    /** Whether the signed-in member may make Products active, discontinue and quarantine them. */
+    public function canChangeLifecycle(): bool
+    {
+        return self::mayCall(MakeProductActive::class);
+    }
+
+    /** Whether the signed-in member may set a draft's first Active Supplier. */
+    public function canSetActiveSupplier(): bool
+    {
+        return self::mayCall(SetFirstActiveSupplier::class);
+    }
+
+    /**
+     * Whether the signed-in member holds the capability $action declares.
+     *
+     * @param  class-string  $action
+     */
+    private static function mayCall(string $action): bool
+    {
+        $attributes = (new ReflectionClass($action))->getAttributes(NeedsCapability::class);
 
         return $attributes !== [] && app(ConsolePageGuard::class)->allows($attributes[0]->newInstance()->capability);
     }
@@ -45,5 +71,15 @@ trait ManagesProducts
     {
         $this->notice = $notice;
         $this->noticeIsRefusal = $refusal;
+    }
+
+    /**
+     * @param  list<string>  $lines
+     */
+    private function willHappen(array $lines): Htmlable
+    {
+        $items = implode('', array_map(fn (string $line) => '<li>'.e($line).'</li>', $lines));
+
+        return new HtmlString('<p>What will happen:</p><ul class="console-dialog-list">'.$items.'</ul>');
     }
 }

@@ -6,16 +6,21 @@
     content, so the session-draft hook keeps what was typed if the session
     ends (resources/console/session.ts).
 
-    Lifecycle and cost has no fields: its state, the Supplier Costs table
-    (Supplier | Cost | Set on | Active) with "Set a cost…", and the Active
-    Supplier and Platform Markup as text with "Admin sets this", no padlock
-    and no control (UX-DR29).
+    Lifecycle and cost has no fields: its state (and a quarantine's reason),
+    a draft's "Before it can go live" checklist, each line Clear or Needs
+    action in words, the lifecycle buttons the status table allows from its
+    state, the Supplier Costs table (Supplier | Cost | Set on | Active) with
+    "Set a cost…", and the Active Supplier and Platform Markup as text with
+    "Admin sets this", no padlock (UX-DR29); an Admin sets a draft's first
+    Active Supplier there. An off "Make it active" stays visible and dashed,
+    focusable, with its reason beside it, which is focusable too.
 
-    Finance reads every value as text, with no fields and no buttons.
+    An active Product's edit asks for a reason. Finance, and everyone on a
+    discontinued Product, reads every value as text.
 --}}
 <x-filament-panels::page>
     @php($product = $this->record())
-    @php($canRecord = $this->canRecord())
+    @php($canRecord = $this->canEdit())
     @php($sections = \App\Modules\Catalogue\Filament\ProductPage::SECTIONS)
     @php($forms = ['identity' => 'identityForm', 'measures' => 'measuresForm', 'returns' => 'returnsForm', 'content' => 'contentForm'])
     @php($facts = $canRecord ? [] : $this->facts($product))
@@ -43,8 +48,48 @@
                 <h2 id="product-lifecycle-heading" class="console-panel-heading">Lifecycle and cost</h2>
 
                 <dl class="console-facts">
-                    <div><dt>Status</dt><dd><span class="console-status">{{ $product->statusLabel ?? 'Draft' }}</span> Not on sale.</dd></div>
+                    <div>
+                        <dt>Status</dt>
+                        <dd data-lifecycle-status>
+                            <span @class(['console-status', 'console-status-active' => $product?->isOnSale()])>{{ $product->statusLabel ?? 'Draft' }}</span>
+                            {{ $product?->saleWords() ?? 'Not on sale' }}.
+                        </dd>
+                    </div>
                 </dl>
+
+                @if ($product?->quarantined)
+                    <p class="console-panel console-approval-reason" data-quarantine-reason>
+                        <strong>Reason given for quarantining it:</strong> {{ $product->quarantineReason }}
+                    </p>
+                @endif
+
+                @if ($product?->isDraft())
+                    <div data-go-live>
+                        <h3 id="product-go-live-heading" class="console-panel-heading">Before it can go live</h3>
+                        <p class="console-muted">{{ $product->progressWords() }}.</p>
+                        <x-shared::checklist labelledby="product-go-live-heading" :items="$this->goLiveItems($product)" />
+                    </div>
+                @endif
+
+                @if ($product !== null && $product->state()->lifecycleMoves() !== [])
+                    @if ($this->canChangeLifecycle())
+                        <div class="console-row-actions console-approve-actions" data-lifecycle-actions>
+                            @if ($this->offers(\App\Modules\Catalogue\StatusTables\ProductStatus::ACTIVATE) && ! $product->isReadyToGoLive())
+                                <button type="button" class="console-button-off" aria-disabled="true" aria-describedby="product-activate-why" data-activate-off>Make it active</button>
+                            @endif
+                            @foreach (\App\Modules\Catalogue\Filament\ProductPage::MOVE_ACTIONS as $move => $action)
+                                @if ($this->getAction($action)?->isVisible())
+                                    {{ $this->{$action.'Action'} }}
+                                @endif
+                            @endforeach
+                        </div>
+                        @if ($this->offers(\App\Modules\Catalogue\StatusTables\ProductStatus::ACTIVATE) && ! $product->isReadyToGoLive())
+                            <p id="product-activate-why" class="console-off-reason" tabindex="0">{{ $product->offBecause() }}</p>
+                        @endif
+                    @else
+                        <p class="console-muted" data-lifecycle-roles>{{ \App\Modules\Catalogue\Filament\ProductPage::LIFECYCLE_ROLES }}</p>
+                    @endif
+                @endif
 
                 @if ($product === null)
                     <p class="console-muted">Save the draft first. Its Supplier Costs are set here once it is saved.</p>
@@ -70,14 +115,14 @@
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="4">No Supplier Cost yet.{{ $this->canRecord() ? ' Set one with "Set a cost…".' : '' }}</td>
+                                        <td colspan="4">No Supplier Cost yet.{{ $canRecord ? ' Set one with "Set a cost…".' : '' }}</td>
                                     </tr>
                                 @endforelse
                             </tbody>
                         </table>
                     </div>
 
-                    @if ($this->canRecord())
+                    @if ($canRecord)
                         <div class="console-row-actions console-after-table">
                             {{ $this->setCostAction }}
                         </div>
@@ -88,6 +133,9 @@
                     <div>
                         <dt>Active Supplier</dt>
                         <dd data-active-supplier>{{ $product?->activeSupplierWords() ?? 'None yet' }} <span class="console-muted">{{ \App\Modules\Catalogue\Filament\ProductPage::ADMIN_SETS_THIS }}</span></dd>
+                        @if ($product?->needsFirstActiveSupplier() && $this->canSetActiveSupplier())
+                            <dd class="console-row-actions">{{ $this->setActiveSupplierAction }}</dd>
+                        @endif
                     </div>
                     <div>
                         <dt>Platform Markup</dt>
@@ -118,10 +166,21 @@
         @endforeach
 
         @if ($canRecord)
-            <div class="console-form-actions">
-                <button type="submit" class="console-button" data-save-draft>Save the draft</button>
-                <span class="console-muted">Saving a draft needs only the SKU, the name and the range. Every change is recorded with your name.</span>
-            </div>
+            @if ($product?->isActive())
+                <section class="console-panel console-form-section" aria-labelledby="product-reason-heading">
+                    <h2 id="product-reason-heading" class="console-panel-heading">Reason for the change</h2>
+                    {{ $this->reasonForm }}
+                </section>
+                <div class="console-form-actions">
+                    <button type="submit" class="console-button" data-save-changes>Save the changes</button>
+                    <span class="console-muted">An active Product's changes need a reason, and it keeps every line of "Before it can go live". Every change is recorded with your name.</span>
+                </div>
+            @else
+                <div class="console-form-actions">
+                    <button type="submit" class="console-button" data-save-draft>Save the draft</button>
+                    <span class="console-muted">Saving a draft needs only the SKU, the name and the range. Every change is recorded with your name.</span>
+                </div>
+            @endif
         @endif
     </form>
 </x-filament-panels::page>

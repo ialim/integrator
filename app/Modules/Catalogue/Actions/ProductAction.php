@@ -5,7 +5,12 @@ namespace App\Modules\Catalogue\Actions;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Catalogue\Models\ProductRange;
 use App\Modules\Catalogue\StatusTables\ProductRangeStatus;
+use App\Modules\Catalogue\StatusTables\ProductStatus;
 use App\Modules\Shared\Actions\Action;
+use App\Modules\Shared\Audit\Actor;
+use App\Modules\Shared\Audit\AuditChanges;
+use App\Modules\Shared\Audit\PersonalFields;
+use App\Modules\Shared\StatusTables\TransitionRefused;
 use App\Modules\Staff\Locks\LockStaffMember;
 use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -106,13 +111,13 @@ abstract class ProductAction extends Action
         'lead_time_days' => 'Enter the Lead Time as a whole number of days, 0 or more.',
     ];
 
-    /** The values that are Admin's: never taken by a Product Action, whoever passes them. */
+    /** The values that are Admin's: never taken by a Product detail Action, whoever passes them. */
     public const ADMINS = [
         'markup' => 'The Platform Markup is set by an Admin on Pricing and rules, not on a Product. Nothing was saved.',
         'markup_percent' => 'The Platform Markup is set by an Admin on Pricing and rules, not on a Product. Nothing was saved.',
         'platform_markup' => 'The Platform Markup is set by an Admin on Pricing and rules, not on a Product. Nothing was saved.',
-        'active_supplier' => 'The Active Supplier is set by an Admin, not here. Nothing was saved.',
-        'active_supplier_id' => 'The Active Supplier is set by an Admin, not here. Nothing was saved.',
+        'active_supplier' => 'The Active Supplier is set by an Admin with "Set the Active Supplier…", not here. Nothing was saved.',
+        'active_supplier_id' => 'The Active Supplier is set by an Admin with "Set the Active Supplier…", not here. Nothing was saved.',
     ];
 
     /** What saving a draft needs, with the words when it is missing. */
@@ -136,6 +141,43 @@ abstract class ProductAction extends Action
         $this->authorizeCapability($current);
 
         return $current;
+    }
+
+    /**
+     * The edit move for the Product's state; a discontinued Product takes no
+     * changes, refused in words.
+     *
+     * @throws TransitionRefused
+     */
+    protected function editMoveFor(Product $product): string
+    {
+        return $product->status->editMove()
+            ?? throw $this->refuse($product, 'status', ProductStatus::EDIT, "{$product->sku} is discontinued, so it takes no changes. A replacement is a new Product with a new SKU. Nothing was saved.");
+    }
+
+    /**
+     * The reason as kept, or the refusal beside the reason field.
+     *
+     * @throws InvalidProductDetails
+     */
+    protected static function reasonFor(?string $reason, string $refusal): string
+    {
+        $reason = SupplierAction::trimmed((string) $reason);
+
+        return $reason === '' ? throw new InvalidProductDetails('reason', $refusal) : $reason;
+    }
+
+    /**
+     * Saves $product and audits its field differences, with the reason when one is given.
+     *
+     * @param  array<string, mixed>  $extra  more for the audit row, such as the Supplier's name
+     * @param  list<string>  $unaudited  fields whose difference the row leaves out, as the reason already says it
+     */
+    protected function saveWithReason(Actor $actor, string $action, Product $product, ?string $reason, array $extra = [], array $unaudited = []): void
+    {
+        $changes = array_diff_key(AuditChanges::pending($product, app(PersonalFields::class)), array_flip($unaudited));
+        $product->save();
+        $this->audit($actor, $action, $product, [...$changes, ...$extra, ...($reason === null ? [] : ['reason' => $reason])]);
     }
 
     /**

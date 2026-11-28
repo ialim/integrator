@@ -12,7 +12,9 @@ use Illuminate\Database\Eloquent\Model;
  * and stock and content, in one Product Range. A yes-or-no answer is null
  * until someone gives it. The SKU never changes once saved. Its Supplier
  * Costs are {@see SupplierCost} rows; its markup is Pricing's, and its
- * Active Supplier is Admin's. Written only by the Catalogue Product Actions.
+ * Active Supplier is Admin's. Its lifecycle runs draft, active,
+ * discontinued, and an active one may be quarantined, with the reason.
+ * Written only by the Catalogue Product Actions.
  *
  * @property string $id
  * @property string $sku
@@ -40,6 +42,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property ?int $lead_time_days
  * @property ProductStatus $status
  * @property ?string $active_supplier_id
+ * @property bool $quarantined
+ * @property ?string $quarantine_reason
  * @property ?CarbonImmutable $created_at
  */
 final class Product extends Model
@@ -69,6 +73,7 @@ final class Product extends Model
             'is_refurbished_or_demo' => 'boolean',
             'is_software_or_licence' => 'boolean',
             'lead_time_days' => 'integer',
+            'quarantined' => 'boolean',
             'created_at' => 'immutable_datetime',
         ];
     }

@@ -179,7 +179,7 @@ jobs:
       - run: npm ci
       - name: Build the app and console assets
         run: npm run build
-      - name: Prepare a fresh database with the founder's Admin, one invited staff member, active Operations and Finance members, two Product Ranges, three Suppliers and two draft Products
+      - name: Prepare a fresh database with the founder's Admin, one invited staff member, active Operations and Finance members, two Product Ranges, three Suppliers and four Products in each lifecycle state
         run: |
           cp .env.example .env
           php artisan key:generate

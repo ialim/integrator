@@ -33,6 +33,12 @@ final class CatalogueCapabilities
     /** Creating and editing Products and entering their Supplier Costs: Operations. */
     public const RECORD_PRODUCTS = 'catalogue.products.record';
 
+    /** Making a Product active, discontinuing it, and setting or clearing its quarantine: Operations. */
+    public const PRODUCT_LIFECYCLE = 'catalogue.products.lifecycle';
+
+    /** Setting a draft's first Active Supplier: Admins only (Story 2.16 adds switching it). */
+    public const SET_ACTIVE_SUPPLIER = 'catalogue.products.active_supplier';
+
     public static function declareIn(CapabilityDeclarations $declarations): void
     {
         $declarations->declare(self::MANAGE_RANGES, 'Setting up Product Ranges');
@@ -42,5 +48,7 @@ final class CatalogueCapabilities
         $declarations->declare(self::CONFIGURE_ONBOARDING, 'Changing the Supplier onboarding checklist');
         $declarations->declare(self::VIEW_PRODUCTS, 'The Products pages', CapabilityGroup::Finance, CapabilityGroup::Operations);
         $declarations->declare(self::RECORD_PRODUCTS, 'Creating and editing Products and their Supplier Costs', CapabilityGroup::Operations);
+        $declarations->declare(self::PRODUCT_LIFECYCLE, 'Making Products active, discontinuing and quarantining them', CapabilityGroup::Operations);
+        $declarations->declare(self::SET_ACTIVE_SUPPLIER, 'Setting a Product\'s first Active Supplier');
     }
 }

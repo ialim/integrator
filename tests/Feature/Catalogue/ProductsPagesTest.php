@@ -67,7 +67,7 @@ function denyProductCapability(string $denied): void
     });
 }
 
-it('lists Products first in the Catalogue group: SKU, Product, Range, Status and Active supplier, with "Add a product"', function () {
+it('lists Products first in the Catalogue group: SKU, Product, Brand, Model, Status and Active supplier, with "Add a product"', function () {
     [, $operations] = productPagesSetUp();
     StaffConsole::signIn($this, $operations);
 
@@ -75,11 +75,14 @@ it('lists Products first in the Catalogue group: SKU, Product, Range, Status and
 
     expect(substr_count($html, '<h1'))->toBe(1)
         ->and($html)->toContain('data-group-label="Catalogue"')
+        ->and($html)->toContain('<th scope="col">Brand</th>')
+        ->and($html)->toContain('<th scope="col">Model</th>')
         ->and($html)->toContain('<th scope="col">Active supplier</th>')
+        ->and($html)->not->toContain('<th scope="col">Range</th>')
         ->and($html)->toContain('CAM-0415')
         ->and($html)->toContain('8MP PoE bullet camera')
-        ->and($html)->toContain('IP cameras')
         ->and($html)->toContain('Draft')
+        ->and($html)->toContain('1 of 6 clear')
         ->and($html)->toContain('None yet')
         ->and($html)->toContain('Add a product')
         ->and($html)->toContain('/console/products/new');
