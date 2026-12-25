@@ -9,6 +9,7 @@ use App\Modules\Shared\Events\OutboxListeners;
 use App\Modules\Shared\Locks\LockRegistry;
 use App\Modules\Shared\Support\FrozenClock;
 use App\Modules\Shared\Support\SystemClock;
+use App\Modules\Shared\Uploads\UploadPurposes;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Queue\Events\JobProcessing;
@@ -42,6 +43,9 @@ final class SharedServiceProvider extends ServiceProvider
         // The locks the running Action holds, and each outbox event type's listeners (AD-4).
         $this->app->singleton(LockRegistry::class);
         $this->app->singleton(OutboxListeners::class);
+
+        // Which module owns each purpose a file is uploaded for (AD-14).
+        $this->app->singleton(UploadPurposes::class);
     }
 
     public function boot(): void

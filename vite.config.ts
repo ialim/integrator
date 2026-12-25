@@ -48,6 +48,7 @@ export default defineConfig(({ mode }) => ({
                     'resources/css/filament/console/theme.css',
                     'resources/console/session.ts',
                     'resources/console/table-keys.ts',
+                    'resources/console/photos.ts',
                 ],
                 refresh: true,
             }),
@@ -86,7 +87,13 @@ export default defineConfig(({ mode }) => ({
                 globDirectory: 'public/build',
                 globPatterns: ['**/*.{js,css}'],
                 // The console's theme and scripts are not the app's to cache.
-                globIgnores: ['**/theme-*.css', '**/session-*.js', '**/table-keys-*.js', 'manifest.json'],
+                globIgnores: [
+                    '**/theme-*.css',
+                    '**/session-*.js',
+                    '**/table-keys-*.js',
+                    '**/photos-*.js',
+                    'manifest.json',
+                ],
                 modifyURLPrefix: { '': '/build/' },
                 manifestTransforms: [
                     async (entries) => ({

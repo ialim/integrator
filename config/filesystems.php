@@ -55,7 +55,14 @@ return [
             'bucket' => env('AWS_BUCKET'),
             'url' => env('AWS_URL'),
             'endpoint' => env('AWS_ENDPOINT'),
+            // The endpoint a browser reaches, for presigned uploads; the same one unless set.
+            'public_endpoint' => env('AWS_PUBLIC_ENDPOINT', env('AWS_ENDPOINT')),
             'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', false),
+            // Below the photo check's own timeout. R2 and MinIO need no extra checksums.
+            'http' => ['connect_timeout' => 5, 'timeout' => 20],
+            'retries' => 1,
+            'request_checksum_calculation' => 'when_required',
+            'response_checksum_validation' => 'when_required',
             'throw' => false,
             'report' => false,
         ],

@@ -234,6 +234,9 @@ export function start(doc: Document = document, reload: () => void = () => windo
         reload();
     };
 
+    // The page's other scripts (the photos panel) say so when the server tells them.
+    doc.addEventListener('console:session-ended', endSession);
+
     const registerLivewire = (): void => {
         window.Livewire?.interceptRequest?.(({ onError }) => {
             onError(({ response, preventDefault }) => {
@@ -255,7 +258,10 @@ export function start(doc: Document = document, reload: () => void = () => windo
     }
 
     if (root === null) {
-        return () => doc.removeEventListener('livewire:init', registerLivewire);
+        return () => {
+            doc.removeEventListener('console:session-ended', endSession);
+            doc.removeEventListener('livewire:init', registerLivewire);
+        };
     }
 
     dropOtherMembersDrafts(storage, member);
@@ -448,6 +454,7 @@ export function start(doc: Document = document, reload: () => void = () => windo
     return () => {
         window.clearInterval(interval);
         channel?.close();
+        doc.removeEventListener('console:session-ended', endSession);
         doc.removeEventListener('livewire:init', registerLivewire);
     };
 }

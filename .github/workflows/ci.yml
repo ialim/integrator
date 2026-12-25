@@ -16,7 +16,7 @@ permissions:
 
 env:
   PHP_VERSION: '8.4'
-  PHP_EXTENSIONS: pdo_pgsql, pgsql, intl, mbstring, zip, bcmath
+  PHP_EXTENSIONS: pdo_pgsql, pgsql, intl, mbstring, zip, bcmath, imagick
 
 jobs:
   php-lint:
@@ -24,11 +24,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: libheif's HEVC decoder and encoder, for HEIC photos
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends libheif-plugin-libde265 libheif-plugin-x265
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ env.PHP_VERSION }}
           extensions: ${{ env.PHP_EXTENSIONS }}
           coverage: none
+      - name: Imagick reads and writes every photo type, HEIC included
+        run: php -r '$i = new Imagick; $i->newPseudoImage(64, 64, "gradient:red-blue"); foreach (["jpeg", "png", "webp", "heic"] as $f) { $i->setImageFormat($f); $o = new Imagick; $o->readImageBlob($i->getImageBlob()); echo $f, " ", $o->getImageWidth(), PHP_EOL; }'
       - run: composer install --no-interaction --prefer-dist --no-progress
       - name: Pint
         run: vendor/bin/pint --test
@@ -60,11 +64,15 @@ jobs:
       DB_PASSWORD: secret
     steps:
       - uses: actions/checkout@v4
+      - name: libheif's HEVC decoder and encoder, for HEIC photos
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends libheif-plugin-libde265 libheif-plugin-x265
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ env.PHP_VERSION }}
           extensions: ${{ env.PHP_EXTENSIONS }}
           coverage: none
+      - name: Imagick reads and writes every photo type, HEIC included
+        run: php -r '$i = new Imagick; $i->newPseudoImage(64, 64, "gradient:red-blue"); foreach (["jpeg", "png", "webp", "heic"] as $f) { $i->setImageFormat($f); $o = new Imagick; $o->readImageBlob($i->getImageBlob()); echo $f, " ", $o->getImageWidth(), PHP_EOL; }'
       - run: composer install --no-interaction --prefer-dist --no-progress
       - name: Prepare environment
         run: |
@@ -113,11 +121,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # The console theme imports Filament's CSS from vendor/, so the build needs Composer's packages.
+      - name: libheif's HEVC decoder and encoder, for HEIC photos
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends libheif-plugin-libde265 libheif-plugin-x265
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ env.PHP_VERSION }}
           extensions: ${{ env.PHP_EXTENSIONS }}
           coverage: none
+      - name: Imagick reads and writes every photo type, HEIC included
+        run: php -r '$i = new Imagick; $i->newPseudoImage(64, 64, "gradient:red-blue"); foreach (["jpeg", "png", "webp", "heic"] as $f) { $i->setImageFormat($f); $o = new Imagick; $o->readImageBlob($i->getImageBlob()); echo $f, " ", $o->getImageWidth(), PHP_EOL; }'
       - run: composer install --no-interaction --prefer-dist --no-progress
       - uses: actions/setup-node@v4
         with:
@@ -160,17 +172,29 @@ jobs:
       DB_DATABASE: integrator
       DB_USERNAME: integrator
       DB_PASSWORD: secret
+      # A local S3 stand-in for the photos; local credentials only.
+      AWS_ACCESS_KEY_ID: integrator
+      AWS_SECRET_ACCESS_KEY: integrator-local
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_BUCKET: integrator
+      AWS_ENDPOINT: http://127.0.0.1:9000
+      AWS_PUBLIC_ENDPOINT: http://127.0.0.1:9000
+      AWS_USE_PATH_STYLE_ENDPOINT: 'true'
       A11Y_BASE_URL: http://127.0.0.1:8000
       # Clears Filament's sign-in rate limits (database cache) before each test, so
       # the run never trips the 5-a-minute limit; the app's limits are unchanged.
       A11Y_RESET_LIMITS_CMD: psql postgresql://integrator:secret@127.0.0.1:5432/integrator -qc 'DELETE FROM cache'
     steps:
       - uses: actions/checkout@v4
+      - name: libheif's HEVC decoder and encoder, for HEIC photos
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends libheif-plugin-libde265 libheif-plugin-x265
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ env.PHP_VERSION }}
           extensions: ${{ env.PHP_EXTENSIONS }}
           coverage: none
+      - name: Imagick reads and writes every photo type, HEIC included
+        run: php -r '$i = new Imagick; $i->newPseudoImage(64, 64, "gradient:red-blue"); foreach (["jpeg", "png", "webp", "heic"] as $f) { $i->setImageFormat($f); $o = new Imagick; $o->readImageBlob($i->getImageBlob()); echo $f, " ", $o->getImageWidth(), PHP_EOL; }'
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -179,6 +203,15 @@ jobs:
       - run: npm ci
       - name: Build the app and console assets
         run: npm run build
+      # Service containers cannot take a command, and MinIO needs `server /data`.
+      - name: Start MinIO and make its bucket
+        run: |
+          docker run -d --name minio -p 9000:9000 \
+            -e MINIO_ROOT_USER="$AWS_ACCESS_KEY_ID" -e MINIO_ROOT_PASSWORD="$AWS_SECRET_ACCESS_KEY" \
+            pgsty/minio:RELEASE.2026-08-04T00-00-00Z server /data
+          for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:9000/minio/health/live && break; sleep 2; done
+          curl -fsS http://127.0.0.1:9000/minio/health/live
+          php -r 'require "vendor/autoload.php"; (new Aws\S3\S3Client(["region" => "us-east-1", "endpoint" => getenv("AWS_ENDPOINT"), "use_path_style_endpoint" => true]))->createBucket(["Bucket" => getenv("AWS_BUCKET")]);'
       - name: Prepare a fresh database with the founder's Admin, one invited staff member, active Operations and Finance members, two Product Ranges, three Suppliers and four Products in each lifecycle state
         run: |
           cp .env.example .env
@@ -194,6 +227,8 @@ jobs:
           cd ..
           for _ in $(seq 1 30); do curl -fsS -o /dev/null http://127.0.0.1:8000/console/login && break; sleep 1; done
           curl -fsS -o /dev/null http://127.0.0.1:8000/console/login
+      - name: Start the queue worker, which checks the photos
+        run: nohup php artisan queue:work database --sleep=1 --tries=3 --backoff=10 > "$RUNNER_TEMP/worker.log" 2>&1 &
       - name: Install Chromium for Playwright
         run: npx playwright install --with-deps chromium
       - name: Every app shell screen, and the console's sign-in, second-step, set-up, Today, Staff, Pricing and rules, Suppliers, Products, refused and invitation pages and rail per role, have no axe-core violations
@@ -207,6 +242,7 @@ jobs:
             playwright-report/
             test-results/
             ${{ runner.temp }}/app.log
+            ${{ runner.temp }}/worker.log
 
   secret-scan:
     name: Secret scan (gitleaks)

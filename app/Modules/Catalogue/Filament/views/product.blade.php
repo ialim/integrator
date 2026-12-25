@@ -15,6 +15,8 @@
     Active Supplier there. An off "Make it active" stays visible and dashed,
     focusable, with its reason beside it, which is focusable too.
 
+    Stock and content ends with the photos panel (product-photos.blade.php).
+
     An active Product's edit asks for a reason. Finance, and everyone on a
     discontinued Product, reads every value as text.
 --}}
@@ -149,7 +151,7 @@
                     @if ($id === 'returns')
                         <p class="console-muted">These answers decide what a business can return for a change of mind, and whether a serial number is asked at dispatch. Each is needed before the Product can go live.</p>
                     @elseif ($id === 'content')
-                        <p class="console-muted">Images and stock come later.</p>
+                        <p class="console-muted">Stock comes later.</p>
                     @endif
 
                     @if ($canRecord)
@@ -160,6 +162,10 @@
                                 <div><dt>{{ $label }}</dt><dd>{{ $words }}</dd></div>
                             @endforeach
                         </dl>
+                    @endif
+
+                    @if ($id === 'content')
+                        @include('catalogue::product-photos')
                     @endif
                 </section>
             @endif
@@ -183,4 +189,8 @@
             @endif
         @endif
     </form>
+
+    @if ($this->canEditPhotos())
+        @vite(['resources/console/photos.ts'])
+    @endif
 </x-filament-panels::page>

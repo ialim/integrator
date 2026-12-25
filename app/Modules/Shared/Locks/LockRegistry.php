@@ -46,6 +46,12 @@ final class LockRegistry
         }
     }
 
+    /** Whether an Action's transaction is running: no provider or storage call is made then. */
+    public function isInsideAction(): bool
+    {
+        return $this->depth > 0;
+    }
+
     /**
      * Checks a lock about to be taken and returns the ids not already held, in
      * ascending order. Refuses a lock outside the outermost Action's own

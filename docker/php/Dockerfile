@@ -1,6 +1,8 @@
 # PHP 8.4 CLI image for local development: Composer, Artisan and Pest run here.
 # It also carries the backup tools (pg_dump 17, age, rclone) so the backup,
 # restore and drill scripts in scripts/ops and tests/Ops run locally and in CI.
+# Imagick reads Product photos (JPEG, PNG, WebP and HEIC) and writes their WebP
+# derivatives; Debian's ImageMagick reads HEIC through libheif, which the build checks.
 FROM php:8.4-cli-bookworm
 
 # PostgreSQL 17 client tools come from the PostgreSQL project's own apt
@@ -13,8 +15,11 @@ RUN apt-get update \
         > /etc/apt/sources.list.d/pgdg.list \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
-        git unzip libpq-dev libicu-dev libzip-dev libonig-dev postgresql-client-17 age rclone \
+        git unzip libpq-dev libicu-dev libzip-dev libonig-dev libmagickwand-dev postgresql-client-17 age rclone \
     && docker-php-ext-install -j"$(nproc)" pdo_pgsql pgsql intl mbstring zip bcmath pcntl \
+    && pecl install imagick-3.8.0 \
+    && docker-php-ext-enable imagick \
+    && php -r 'foreach (["JPEG", "PNG", "WEBP", "HEIC"] as $f) { if (Imagick::queryFormats($f) === []) { fwrite(STDERR, "ImageMagick cannot read $f"); exit(1); } }' \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 

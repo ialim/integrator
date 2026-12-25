@@ -41,6 +41,8 @@
         <env name="DB_DATABASE" value="integrator_test" force="true"/>
         <env name="DB_URL" value="" force="true"/>
         <env name="LOG_CHANNEL" value="json"/>
+        <!-- No real bucket: a test that needs one installs tests/Support/FakeS3. -->
+        <env name="AWS_BUCKET" value="" force="true"/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>

@@ -6,13 +6,18 @@ use App\Modules\Catalogue\Actions\CreateProduct;
 use App\Modules\Catalogue\Actions\DiscontinueProduct;
 use App\Modules\Catalogue\Actions\EditProduct;
 use App\Modules\Catalogue\Actions\InvalidProductDetails;
+use App\Modules\Catalogue\Actions\MakeMainProductImage;
 use App\Modules\Catalogue\Actions\MakeProductActive;
 use App\Modules\Catalogue\Actions\ProductAction;
+use App\Modules\Catalogue\Actions\ProductImageAction;
 use App\Modules\Catalogue\Actions\QuarantineProduct;
 use App\Modules\Catalogue\Actions\ReleaseFromQuarantine;
+use App\Modules\Catalogue\Actions\RemoveProductImage;
 use App\Modules\Catalogue\Actions\SetFirstActiveSupplier;
 use App\Modules\Catalogue\Actions\SetSupplierCost;
 use App\Modules\Catalogue\Capabilities\CatalogueCapabilities;
+use App\Modules\Catalogue\Queries\ProductImageRow;
+use App\Modules\Catalogue\Queries\ProductImages;
 use App\Modules\Catalogue\Queries\ProductRecord;
 use App\Modules\Catalogue\Queries\Products;
 use App\Modules\Catalogue\StatusTables\ProductStatus;
@@ -65,6 +70,11 @@ use Livewire\Attributes\Locked;
  * the Supplier Costs table and "Set a cost…", and the Platform Markup and
  * the Active Supplier as text with "Admin sets this"; an Admin sets a
  * draft's first Active Supplier with "Set the Active Supplier…".
+ *
+ * Stock and content also holds the photos panel: each photo's name, size
+ * and state in words, sent by resources/console/photos.ts, and removed or
+ * made the main one in a dialog that asks for a reason on an active Product.
+ * Finance, and everyone on a discontinued Product, sees the ready ones only.
  *
  * Editing an active Product needs a reason; a discontinued one is read
  * only. Finance reads every value as text.
@@ -239,6 +249,34 @@ final class ProductPage extends Page
     public function record(): ?ProductRecord
     {
         return $this->isNew() ? null : app(Products::class)->find($this->product);
+    }
+
+    /** Whether the photos can be changed here: a saved draft or active Product, by a member who may. */
+    public function canEditPhotos(): bool
+    {
+        return ! $this->isNew() && $this->canChangePhotos() && $this->record()?->isDiscontinued() === false;
+    }
+
+    /**
+     * The Product's photos, in order: only the ready ones for anyone who cannot change them.
+     *
+     * @return list<ProductImageRow>
+     */
+    public function photos(): array
+    {
+        if ($this->isNew()) {
+            return [];
+        }
+
+        $images = app(ProductImages::class);
+
+        return $this->canEditPhotos() ? $images->of($this->product) : $images->readyOf($this->product);
+    }
+
+    /** The address of a photo's derivative. */
+    public function mediaUrl(string $sha256): string
+    {
+        return route('filament.console.media', ['sha256' => $sha256]);
     }
 
     /** "Thu 19 Nov", for the Set on column. */
@@ -514,6 +552,97 @@ final class ProductPage extends Page
                     $this->say("{$product->activeSupplierWords()} is now the Active Supplier of {$product->sku}.");
                 });
             });
+    }
+
+    public function removePhotoAction(): Action
+    {
+        return $this->photoAction('removePhoto', 'Remove', fn (string $name): string => "Remove {$name}?", [
+            'The photo is taken off the Product. It cannot be put back; add it again if you need it.',
+            'When it is the main photo, the next one becomes the main photo.',
+            'Your name and the time are recorded in the audit trail.',
+        ], 'Remove the photo', function (string $photo, ?string $reason): void {
+            app(RemoveProductImage::class)->handle($this->actor(), $this->product, $photo, $reason);
+            $this->dispatch('photo-removed');
+        }, fn (string $name): string => "Removed {$name}.");
+    }
+
+    public function makeMainPhotoAction(): Action
+    {
+        return $this->photoAction('makeMainPhoto', 'Make main', fn (string $name): string => "Make {$name} the main photo?", [
+            'It becomes the first photo of the Product. The others keep their order after it.',
+            'Your name and the time are recorded in the audit trail.',
+        ], 'Make it the main photo', function (string $photo, ?string $reason): void {
+            app(MakeMainProductImage::class)->handle($this->actor(), $this->product, $photo, $reason);
+        }, fn (string $name): string => "{$name} is now the main photo.");
+    }
+
+    /**
+     * A change to one photo, asked for in a dialog that names its file, with
+     * a reason on an active Product.
+     *
+     * @param  Closure(string): string  $heading  given the file's name
+     * @param  list<string>  $lines  what will happen
+     * @param  Closure(string, ?string): void  $run  given the photo and the reason
+     * @param  Closure(string): string  $done  what happened, given the file's name
+     */
+    private function photoAction(string $name, string $label, Closure $heading, array $lines, string $submit, Closure $run, Closure $done): Action
+    {
+        $isActive = fn (): bool => $this->record()?->isActive() === true;
+
+        return Action::make($name)
+            ->label($label)
+            ->color('gray')
+            ->visible(fn (): bool => $this->canEditPhotos())
+            ->modalHeading(fn (array $arguments): string => $heading($this->photoName($arguments)))
+            ->modalDescription($this->willHappen($lines))
+            ->modalWidth(Width::Large)
+            ->schema(fn (): array => $isActive() ? [
+                Textarea::make('reason')
+                    ->label('Reason')
+                    ->helperText('Required. Kept on record with the change, and shown to every staff member who opens this Product.')
+                    ->rows(3)
+                    ->required()
+                    ->validationMessages(['required' => $name === 'removePhoto' ? RemoveProductImage::REASON_NEEDED : MakeMainProductImage::REASON_NEEDED]),
+            ] : [])
+            ->modalSubmitActionLabel($submit)
+            ->modalCancelActionLabel('Cancel')
+            ->action(function (array $data, array $arguments) use ($run, $done, $isActive): void {
+                $file = $this->photoName($arguments);
+
+                try {
+                    $run((string) ($arguments['photo'] ?? ''), is_string($data['reason'] ?? null) ? $data['reason'] : null);
+                    $this->say($done($file));
+                } catch (InvalidProductDetails $e) {
+                    // Beside the reason when the dialog has one; a Product gone live since it opened has none.
+                    if ($e->field === 'reason' && array_key_exists('reason', $data) && $isActive()) {
+                        throw ValidationException::withMessages(['mountedActions.0.data.reason' => $e->getMessage()]);
+                    }
+
+                    $this->say($e->getMessage(), refusal: true);
+                } catch (ModelNotFoundException) {
+                    $this->say('That photo is no longer on this Product. Nothing was changed.', refusal: true);
+                } catch (TransitionRefused $e) {
+                    $this->say($e->reason ?? $e->getMessage(), refusal: true);
+                } catch (AuthorizationException $e) {
+                    $this->say($e->getMessage(), refusal: true);
+                }
+            });
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function photoName(array $arguments): string
+    {
+        $photo = $arguments['photo'] ?? null;
+
+        return (is_string($photo) ? app(ProductImages::class)->find($this->product, $photo)?->fileName : null) ?? 'the photo';
+    }
+
+    /** The limit as the panel says it: "Up to 8 photos, each up to 10 MB." */
+    public function photoLimits(): string
+    {
+        return 'Up to '.ProductImageAction::MAX_PHOTOS.' photos, each up to '.ProductImageRow::sizeOf(ProductImageAction::MAX_BYTES).'. JPEG, PNG, WebP or HEIC. The first is the main photo.';
     }
 
     /**

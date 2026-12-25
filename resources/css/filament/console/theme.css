@@ -977,3 +977,61 @@ h3,
     align-items: center;
     gap: var(--ledger-space-3);
 }
+
+/* A Product's photos --------------------------------------------------------- */
+
+.console-photos {
+    margin-block-start: var(--ledger-space-5);
+}
+
+.console-photo-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+    gap: var(--ledger-space-4);
+    margin-block: var(--ledger-space-3);
+}
+
+.console-photo-list:empty,
+.console-photo[hidden],
+.console-photo-status:empty,
+.console-field-error[hidden],
+.console-photo button[hidden],
+.console-photo progress[hidden] {
+    display: none;
+}
+
+.console-photo {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ledger-space-2);
+    min-width: 0;
+    padding: var(--ledger-space-3);
+    border: 1px solid var(--ledger-control-edge);
+    background: var(--ledger-surface-sheet);
+    font-size: var(--ledger-text-small);
+}
+
+.console-photo-image {
+    width: 100%;
+    max-height: 12rem;
+    object-fit: contain;
+}
+
+.console-photo-name {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.console-photo-state progress {
+    width: 100%;
+    accent-color: var(--ledger-green);
+}
+
+.console-photo-input {
+    max-width: 100%;
+    min-height: var(--ledger-target-console);
+}
+
+.console-photo-status {
+    font-size: var(--ledger-text-small);
+}

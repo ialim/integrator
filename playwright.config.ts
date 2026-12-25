@@ -5,11 +5,11 @@ import { defineConfig, devices } from '@playwright/test';
  * screen (tests/Accessibility/app.spec.ts: built assets only, no rows needed)
  * and of the staff console's sign-in,
  * second-step, set-up, Today, Staff, Audit trail, Pricing and rules, Suppliers, Supplier, Products,
- * Product, refused and invitation pages, the Staff, Pricing and rules, Suppliers and Product pages' dialogs (the Product's lifecycle dialogs included), the session warning and its dialog, the
+ * Product, refused and invitation pages, the Staff, Pricing and rules, Suppliers and Product pages' dialogs (the Product's lifecycle and photo dialogs included), the session warning and its dialog, the
  * phone notice, and the rail per role. The shared checks are in checks.ts.
  * It needs the app running with a fresh database seeded by
  * `php artisan app:seed-test-state first-admin invited-staff active-operations active-finance product-ranges suppliers products`; CI does this
- * in the `accessibility` job. A11Y_BASE_URL points it elsewhere.
+ * in the `accessibility` job, with object storage and a queue worker for the photos. A11Y_BASE_URL points it elsewhere.
  */
 export default defineConfig({
     testDir: 'tests/Accessibility',

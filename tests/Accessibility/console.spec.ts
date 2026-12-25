@@ -4,12 +4,12 @@ import { expectNoSidewaysScroll, expectNoViolations } from './checks';
 import { totp } from './totp';
 
 /*
- * The staff console's accessibility criteria (Stories 1.3 to 1.6 and 2.1 to 2.4),
+ * The staff console's accessibility criteria (Stories 1.3 to 1.6 and 2.1 to 2.5),
  * including the Staff page's dialogs, the Pricing and rules page's dialogs,
  * the Suppliers list and a Supplier's page with their dialogs, the Products
  * list with its chips and search, and a Product's full-page form with its
  * error summary and draft, its "Before it can go live" checklist and its
- * lifecycle dialogs,
+ * lifecycle dialogs, its photos sent to object storage and checked by the queue,
  * the session warning and its dialog, and the phone notice,
  * against a fresh database holding the founder's Admin, one invited
  * Operations account, one active Operations account with Support duties
@@ -1033,6 +1033,119 @@ test('the Products pages as Operations: chips and search, the checklist in words
     await expect(packSize).toHaveValue('0');
     await expect(warranty).toHaveValue('24');
     await expect(none).toBeChecked();
+});
+
+test("a Product's photos as Operations: sent, checked, made main and removed, refusals in words, the reason field, 200% zoom", async ({
+    page,
+}) => {
+    test.setTimeout(600_000);
+    await waitForNextCode();
+    await firstStep(page, { email: operationsEmail, password: operationsPassword });
+    await page.getByRole('textbox', { name: 'Code from your authenticator app' }).fill(totp(operationsSecret));
+    await page.waitForURL('**/console/today');
+    await page.goto('/console/products');
+    await page.getByRole('link', { name: 'CAM-0415' }).click();
+    await page.waitForURL('**/console/products/*');
+
+    const panel = page.locator('[data-photos]');
+    const input = panel.getByLabel('Add photos');
+    const status = panel.locator('[data-photo-status]');
+    const row = (file: string): Locator => panel.locator('[data-photo-id]', { hasText: file });
+    const dialog = page.locator('.fi-modal-open .fi-modal-window');
+    await expect(panel.getByRole('heading', { name: 'Photos' })).toBeVisible();
+    await expect(panel.getByText('No photos yet.')).toBeVisible();
+    await expectNoViolations(page, 'a Product with no photos');
+
+    // Two pictures drawn here, and a file that is not one.
+    const draw = async (colour: string): Promise<Buffer> =>
+        Buffer.from(
+            await page.evaluate((fill) => {
+                const canvas = document.createElement('canvas');
+                canvas.width = 800;
+                canvas.height = 600;
+                const context = canvas.getContext('2d');
+
+                if (context !== null) {
+                    context.fillStyle = fill;
+                    context.fillRect(0, 0, 400, 600);
+                }
+
+                return canvas.toDataURL('image/png').split(',')[1] ?? '';
+            }, colour),
+            'base64',
+        );
+    const photo = async (file: string, colour: string) => ({
+        name: file,
+        mimeType: 'image/png',
+        buffer: await draw(colour),
+    });
+
+    await input.focus();
+    expect(await focusRingWidth(page)).toBe('3px');
+    await input.setInputFiles([
+        await photo('front.png', 'tomato'),
+        await photo('back.png', 'teal'),
+        { name: 'contract.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('%PDF-1.7 not a photo') },
+    ]);
+
+    await expect(row('front.png').locator('[data-photo-words]')).toHaveText('Ready');
+    await expect(row('back.png').locator('[data-photo-words]')).toHaveText('Ready');
+    await expect(row('contract.jpg').locator('[data-photo-words]')).toHaveText(
+        'This is not a photo. Use a JPEG, PNG, WebP or HEIC.',
+    );
+    await expect(status).not.toBeEmpty();
+    await expect(status).toHaveAttribute('aria-live', 'polite');
+    await expect(row('front.png').locator('[data-main-photo]')).toHaveText('Main photo');
+    await expect(row('contract.jpg').getByRole('button', { name: /^Make main/ })).toHaveCount(0);
+
+    // The picture is really there, named after the Product.
+    const picture = row('front.png').getByRole('img');
+    await expect(picture).toHaveAttribute('alt', /camera/);
+    await expect
+        .poll(() => picture.evaluate((image) => (image instanceof HTMLImageElement ? image.naturalWidth : 0)))
+        .toBeGreaterThan(0);
+    await expectNoViolations(page, 'a Product with photos');
+    await expectWorksAt200PercentZoom(page, 'a Product with photos');
+
+    // Too big: refused beside the field, before anything is sent.
+    await input.setInputFiles({
+        name: 'huge.jpg',
+        mimeType: 'image/jpeg',
+        buffer: Buffer.alloc(10 * 1024 * 1024 + 1),
+    });
+    await expect(panel.locator('[data-photo-error="photo"]')).toContainText('10 MB');
+    await expectErrorTiedToField(page, input, '10 MB');
+    await expectNoViolations(page, 'a photo refused');
+
+    // The buttons name their file.
+    await row('back.png').getByRole('button', { name: 'Make main back.png' }).click();
+    await expect(dialog.getByRole('heading', { name: 'Make back.png the main photo?' })).toBeVisible();
+    await expectNoViolations(page, 'the Make main dialog');
+    await dialog.getByRole('button', { name: 'Make it the main photo' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(row('back.png').locator('[data-main-photo]')).toBeVisible();
+
+    await row('back.png').getByRole('button', { name: 'Remove back.png' }).click();
+    await expect(dialog.getByRole('heading', { name: 'Remove back.png?' })).toBeVisible();
+    await expectNoViolations(page, 'the Remove dialog');
+    await expectWorksAt200PercentZoom(page, 'the Remove dialog');
+    await dialog.getByRole('button', { name: 'Remove the photo' }).click();
+    await expect(row('back.png')).toHaveCount(0);
+    await expect(page.locator('#product-photos-heading')).toBeFocused();
+    await expect(row('front.png').locator('[data-main-photo]')).toBeVisible();
+
+    // An active Product asks for a reason, beside its field.
+    await page.goto('/console/products');
+    await page.getByRole('link', { name: 'NVR-0208' }).click();
+    await page.waitForURL('**/console/products/*');
+    await expect(row('nvr-0208-front.jpg').locator('[data-photo-words]')).toHaveText('Ready');
+    const reason = panel.getByLabel(/^Reason for adding photos/);
+    await input.setInputFiles(await photo('side.png', 'plum'));
+    await expectErrorTiedToField(page, reason, 'reason');
+    await expectNoViolations(page, 'an active Product asking for a reason');
+    await reason.fill('A clearer picture');
+    await input.setInputFiles(await photo('side.png', 'plum'));
+    await expect(row('side.png').locator('[data-photo-words]')).toHaveText('Ready');
 });
 
 test('the Products pages as Admin: the "Set the Active Supplier…" dialog, 200% zoom', async ({ page }) => {

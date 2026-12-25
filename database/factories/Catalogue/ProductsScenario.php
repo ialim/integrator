@@ -2,17 +2,28 @@
 
 namespace Database\Factories\Catalogue;
 
+use App\Modules\Catalogue\Actions\AddProductImage;
+use App\Modules\Catalogue\Actions\CompleteProductImage;
 use App\Modules\Catalogue\Actions\DiscontinueProduct;
 use App\Modules\Catalogue\Actions\MakeProductActive;
 use App\Modules\Catalogue\Actions\QuarantineProduct;
 use App\Modules\Catalogue\Actions\SetFirstActiveSupplier;
 use App\Modules\Catalogue\Actions\SetSupplierCost;
+use App\Modules\Catalogue\Images\CheckProductPhoto;
+use App\Modules\Catalogue\Models\ProductImage;
 use App\Modules\Catalogue\Queries\ProductRanges;
 use App\Modules\Catalogue\Queries\Products;
 use App\Modules\Catalogue\Queries\Suppliers;
+use App\Modules\Shared\Models\Upload;
+use App\Modules\Shared\Providers\ProviderErrored;
+use App\Modules\Shared\Support\Id;
 use App\Modules\Staff\Models\StaffMember;
+use Aws\Exception\AwsException;
 use Database\Factories\ActionFactory;
 use Database\Factories\Staff\FirstAdminFactory;
+use Illuminate\Filesystem\AwsS3V3Adapter;
+use Illuminate\Support\Facades\Storage;
+use Imagick;
 use LogicException;
 
 /**
@@ -26,7 +37,8 @@ use LogicException;
  * - NVR-0416 in Recorders, active and quarantined, with its reason;
  * - NVR-0104 in Recorders, discontinued, with its reason.
  *
- * Adds the two ranges and the three Suppliers first when they are missing;
+ * With object storage configured and answering, NVR-0208 also has one photo
+ * of a test pattern, ready. Adds the two ranges and the three Suppliers first when they are missing;
  * adds nothing when the Products are already there. Test values only.
  */
 final class ProductsScenario
@@ -42,6 +54,8 @@ final class ProductsScenario
     public const QUARANTINE_REASON = 'A batch failed its power-on test at goods-in; held until the Supplier replies.';
 
     public const DISCONTINUE_REASON = 'Replaced by the 8-channel NVR-0208; the maker has stopped the 4-channel model.';
+
+    public const PHOTO = 'nvr-0208-front.jpg';
 
     public function __invoke(): void
     {
@@ -89,6 +103,7 @@ final class ProductsScenario
         if (! in_array(self::COMPLETE, $existing, true)) {
             $id = $live([], '96.50');
             app(SetSupplierCost::class)->handle($admin, $id, $suppliers[SuppliersScenario::APPROVED_WITH_REASON], '99.00');
+            $this->addPhoto($admin, $id);
         }
 
         if (! in_array(self::QUARANTINED, $existing, true)) {
@@ -99,6 +114,38 @@ final class ProductsScenario
         if (! in_array(self::DISCONTINUED, $existing, true)) {
             $id = $live(['sku' => self::DISCONTINUED, 'name' => '4-channel PoE NVR, 1 TB drive', 'model' => 'NV4P1', 'serial_format' => 'NV4P1-########'], '61.25');
             app(DiscontinueProduct::class)->handle($admin, $id, self::DISCONTINUE_REASON);
+        }
+    }
+
+    /** One ready photo, sent as a browser would; none where storage is not configured or does not answer. */
+    private function addPhoto(StaffMember $admin, string $product): void
+    {
+        $bucket = config('filesystems.disks.s3.bucket');
+
+        if (blank($bucket)) {
+            return;
+        }
+
+        $picture = new Imagick;
+        $picture->newPseudoImage(1600, 1200, 'plasma:gray-steelblue');
+        $picture->setImageFormat('jpeg');
+        $bytes = $picture->getImageBlob();
+
+        try {
+            $intent = app(AddProductImage::class)->handle($admin, $product, Id::generate(), self::PHOTO, strlen($bytes), 'A test pattern, seeded');
+            $upload = ProductImage::query()->findOrFail($intent->photoId)->upload_id;
+            $sent = Upload::query()->findOrFail($upload);
+
+            foreach (str_split($bytes, $intent->partBytes) as $i => $part) {
+                $disk = Storage::disk('s3');
+                assert($disk instanceof AwsS3V3Adapter);
+                $disk->getClient()->uploadPart(['Bucket' => $bucket, 'Key' => $sent->storage_key, 'UploadId' => $sent->multipart_id, 'PartNumber' => $i + 1, 'Body' => $part]);
+            }
+
+            app(CompleteProductImage::class)->handle($admin, $product, $intent->photoId);
+            CheckProductPhoto::dispatchSync($upload);
+        } catch (ProviderErrored|AwsException) {
+            // The Products are what the pages need; the photo can wait for storage.
         }
     }
 }

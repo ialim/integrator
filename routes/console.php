@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Shared\Actions\CleanUpUploads;
 use App\Modules\Shared\Alerts\FounderAlerts;
 use App\Modules\Shared\Audit\AuditSealing;
 use App\Modules\Shared\Contracts\Clock;
@@ -47,6 +48,11 @@ Artisan::command('audit:seal', function (AuditSealing $sealing) {
 
     return $outcome->failed() ? 1 : 0;
 })->purpose('Seal new audit rows into the hash chain, in sequence order (it never changes or re-seals a row)');
+
+Artisan::command('uploads:clean-up', function (CleanUpUploads $cleanUp) {
+    $done = $cleanUp->handle();
+    $this->info("Uploads abandoned and removed: {$done['abandoned']}. Cleared from quarantine: {$done['cleared']}. Queued to be checked again: {$done['checked_again']}.");
+})->purpose('Remove uploads not completed within 24 hours, clear quarantine, and queue unfinished checks again');
 
 /*
  * The settable Clock in testing and staging (TC-2): set it, move it forward without waiting, or let it read
@@ -104,6 +110,9 @@ Schedule::command('alerts:send-held')->everyMinute()->onOneServer()->withoutOver
 
 // The outbox relay (AD-4): a queued job each minute; one runs at a time.
 Schedule::job(new RelayOutbox)->everyMinute()->onOneServer()->name('outbox-relay');
+
+// Uploads nobody completed, and what quarantine no longer needs (AD-14).
+Schedule::command('uploads:clean-up')->hourly()->onOneServer()->withoutOverlapping(30);
 
 // The one writer of the audit hash chain (AD-21): never two at once.
 Schedule::command('audit:seal')->everyFiveMinutes()->onOneServer()->withoutOverlapping(10);

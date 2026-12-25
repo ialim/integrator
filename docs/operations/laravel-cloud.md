@@ -34,6 +34,17 @@ Related: [alerts.md](alerts.md) (heartbeat and email), [restore-runbook.md](rest
   npm run build
   ```
 
+- [ ] PHP extension **Imagick** on, for web and worker. ImageMagick must read JPEG, PNG, WebP and **HEIC**,
+      and write WebP. Check it by hand on the host before the first photo, and again after any change of PHP
+      version or base image, from the command runner:
+
+  ```sh
+  php -r 'foreach (["JPEG", "PNG", "WEBP", "HEIC"] as $f) { echo $f, " ", Imagick::queryFormats($f) ? "yes" : "NO", "\n"; }'
+  ```
+
+  Then upload one photo taken on an iPhone held upright (portrait), as HEIC, and see it become ready and
+  shown upright, not on its side: a list that names HEIC does not prove its decoder is installed. Without
+  the decoder, every HEIC photo is tried three times and then ends as "We could not check this photo".
 - [ ] Deploy command:
 
   ```sh
@@ -70,12 +81,29 @@ Related: [alerts.md](alerts.md) (heartbeat and email), [restore-runbook.md](rest
   fails permanently and emails the founder (see [alerts.md](alerts.md)).
 - [ ] Scheduler: **on** (it runs `php artisan schedule:run` every minute). The schedule sends any held
       founder alerts (`alerts:send-held`) and seals the audit trail every 5 minutes (`audit:seal`); later
-      stories add their jobs to it.
+      stories add their jobs to it. Every hour it removes uploads not completed within 24 hours, clears what
+      quarantine no longer needs, and queues unfinished photo checks again (`uploads:clean-up`).
 
 ## 5. Object storage
 
 - [ ] Create a private **bucket** (Laravel Cloud object storage, Cloudflare R2) in the same region and
       attach it to `production` as the `s3` disk. Laravel Cloud fills in the `AWS_*` variables.
+- [ ] Add a **CORS rule**, so the console can send photos straight to the bucket with presigned addresses:
+
+  ```json
+  [{ "AllowedOrigins": ["https://<production host>"], "AllowedMethods": ["PUT"], "AllowedHeaders": ["*"], "MaxAgeSeconds": 3600 }]
+  ```
+
+  The browser needs to read no response header: the server lists the parts itself.
+- [ ] Set `AWS_PUBLIC_ENDPOINT` only if browsers reach the bucket at a different address from the app's
+      `AWS_ENDPOINT`. It is the S3 API's address, not a public or custom domain of the bucket.
+- [ ] Add a lifecycle rule that aborts incomplete multipart uploads after 7 days, and one that deletes
+      objects under `quarantine/` after 7 days: a second net under `uploads:clean-up`. Never expire `media/`.
+- [ ] The bucket stays private: the app serves the promoted photos under `media/` itself, and nothing
+      under `quarantine/`.
+- [ ] **Choose a scan provider before launch.** No malware scanner is chosen yet, so production fails every
+      scan closed: each photo ends as "We could not check this photo" and none is shown (see
+      `deferred-work.md`). Leave `FILE_SCANNER` unset until an adapter for the provider is built.
 - [ ] Create a key for the backup runner: read-only on this bucket if Laravel Cloud offers one, otherwise
       the bucket's own key. Note its endpoint, bucket name, key id and secret for section 7
       (`SOURCE_S3_*`).
@@ -101,6 +129,7 @@ Enter secrets in Laravel Cloud's environment settings, which is the host's secre
 | `QUEUE_CONNECTION` | `database` | no |
 | `FILESYSTEM_DISK` | `s3` | no |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, `AWS_BUCKET`, `AWS_ENDPOINT`, `AWS_URL` | injected | **yes** (key and secret) |
+| `AWS_PUBLIC_ENDPOINT` | only as section 5 says; otherwise unset | no |
 | `MAIL_MAILER` | `smtp` | no |
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_SCHEME` | from the SMTP provider | no |
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | from the SMTP provider | **yes** |

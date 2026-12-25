@@ -2,6 +2,7 @@
 
 namespace App\Modules\Catalogue\Filament;
 
+use App\Modules\Catalogue\Actions\AddProductImage;
 use App\Modules\Catalogue\Actions\CreateProduct;
 use App\Modules\Catalogue\Actions\MakeProductActive;
 use App\Modules\Catalogue\Actions\SetFirstActiveSupplier;
@@ -33,6 +34,12 @@ trait ManagesProducts
     public function canRecord(): bool
     {
         return self::mayCall(CreateProduct::class);
+    }
+
+    /** Whether the signed-in member may add, remove and choose a Product's photos. */
+    public function canChangePhotos(): bool
+    {
+        return self::mayCall(AddProductImage::class);
     }
 
     /** Whether the signed-in member may make Products active, discontinue and quarantine them. */

@@ -28,6 +28,11 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    // The malware scanner (AD-15). No provider is chosen yet: production fails every scan closed.
+    'file_scanner' => [
+        'provider' => env('FILE_SCANNER'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

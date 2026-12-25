@@ -12,3 +12,15 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-2-4-a-product-goes-live-and-leaves.md`
   summary: An edit to an active Product does not lock its Product Range, so a range's compliance flag changing from None at the same moment can let the edit clear the compliance reference past the go-live check, and no database constraint covers it.
   evidence: Reported by the 2.4 implementer; EditProduct takes LockProduct only for a non-range change, and products_live_check does not mention compliance. Settled by locking the range in EditProduct on an active Product, or by EditProductRange refusing a compliance change while live Products lack a reference.
+- source_spec: `_bmad-output/implementation-artifacts/spec-2-5-product-images.md`
+  summary: Choose a malware scan provider and build its FileScanner adapter before launch.
+  evidence: No provider is chosen, so NoFileScanner fails every scan closed and production promotes no Product photo until one is bound; local, testing and staging run the fake.
+- source_spec: `_bmad-output/implementation-artifacts/spec-2-5-product-images.md`
+  summary: No test covers a HEIC photo stored turned on its side, as a portrait iPhone photo is.
+  evidence: PhotoProcessor skips autoOrient() for HEIC because libheif turns it while decoding. The fixtures cannot make such a file; settle it by committing a small HEIC with a rotation and checking it comes out upright. Until then the deploy checklist asks for a portrait iPhone photo.
+- source_spec: `_bmad-output/implementation-artifacts/spec-2-5-product-images.md`
+  summary: Derivatives under media/ stay in the bucket after their photo is removed.
+  evidence: RemoveProductImage clears only quarantine. They are no longer served, but a photo that must be erased is not. Two photos can share a derivative by its hash, so a clean-up must check that no photo still uses it.
+- source_spec: `_bmad-output/implementation-artifacts/spec-2-5-product-images.md`
+  summary: Presigned parts do not sign their size, and starting an upload is not throttled.
+  evidence: The 10 MB limit applies at completion, so more can be sent and kept for up to 24 hours. Only staff upload today; settle it before Integrators upload Receipts (Epic 8).

@@ -240,6 +240,18 @@ describe('the running session script', () => {
         expect(window.sessionStorage.getItem(draftKey(MEMBER, window.location.pathname))).toContain('Unsaved note');
     });
 
+    it('keeps a draft and reloads once when another script says the session ended', () => {
+        consolePage('2026-10-26T20:00:00Z', '2026-10-26T19:50:00Z');
+        stop = start(document, reload);
+        type(document, 'data.note', 'Unsaved note');
+
+        document.dispatchEvent(new CustomEvent('console:session-ended'));
+        document.dispatchEvent(new CustomEvent('console:session-ended'));
+
+        expect(reload).toHaveBeenCalledOnce();
+        expect(window.sessionStorage.getItem(draftKey(MEMBER, window.location.pathname))).toContain('Unsaved note');
+    });
+
     it('leaves any other Livewire error to Livewire', () => {
         type ErrorHandler = (context: { response: Response; preventDefault: () => void }) => void;
         const handlers: ErrorHandler[] = [];

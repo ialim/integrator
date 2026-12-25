@@ -22,6 +22,8 @@ final class LockOrder
         'onboarding_setting',
         // Catalogue: a Product and its Supplier Costs, after the range it is added to or moves between.
         'product',
+        // Shared: an upload, always after the record it belongs to.
+        'upload',
     ];
 
     public static function rank(string $root): int

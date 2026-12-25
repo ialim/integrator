@@ -22,10 +22,11 @@ it('creates the framework tables and each module\'s own tables when migrated', f
         'onboarding_checklist_items', // Catalogue
         'outbox_events', // Shared
         'pricing_settings', // Pricing
-        'product_ranges', 'products', // Catalogue
+        'product_images', 'product_ranges', 'products', // Catalogue
         'range_markups', // Pricing
         'sessions',
         'staff_members', 'staff_sessions', // Staff
         'supplier_costs', 'suppliers', // Catalogue
+        'uploads', // Shared
     ]);
 });
