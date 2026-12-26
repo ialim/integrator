@@ -14,7 +14,7 @@ use Illuminate\Support\Str;
  * Audit rows in words, for the Audit trail page and each record's History
  * panel in any module: who did what and when, names shown for staff actors
  * (from {@see ActorNames}), and values only where the row holds them (a
- * personal field reads "changed"). A change's `reason` is shown as written.
+ * personal field reads "changed", a sealed one a fingerprint). A change's `reason` is shown as written.
  */
 final class AuditWords
 {
@@ -34,6 +34,9 @@ final class AuditWords
 
     /** The change that names a staff member by id: who asked for what a second person decided. */
     private const ASKED_BY = 'asked_by';
+
+    /** A keyed hash that stands for a sealed value: its first characters are enough to tell two apart. */
+    private const KEYED_HASH = '/^hmac-sha256:([0-9a-f]{8})[0-9a-f]{56}$/D';
 
     public function __construct(private readonly ActorNames $actorNames) {}
 
@@ -176,6 +179,7 @@ final class AuditWords
             $value === null => 'none',
             $value === true => 'yes',
             $value === false => 'no',
+            is_string($value) && preg_match(self::KEYED_HASH, $value, $hash) === 1 => "fingerprint {$hash[1]}",
             is_scalar($value) => (string) $value,
             default => (string) json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
         };

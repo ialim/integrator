@@ -10,6 +10,7 @@ use App\Modules\Catalogue\Queries\Suppliers;
 use App\Modules\Shared\Contracts\Clock;
 use App\Modules\Shared\Filament\ConsolePageGuard;
 use App\Modules\Staff\Models\StaffRole;
+use Database\Factories\Catalogue\SupplierBankDetailsOnFile;
 use Database\Factories\Catalogue\SupplierFactory;
 use Database\Factories\Catalogue\SupplierPapersOnFile;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -42,7 +43,7 @@ it('lists Suppliers in the Catalogue group with status, Products, progress and t
         ->and($html)->toContain('<th scope="col">Checklist</th>')
         ->and($html)->toContain('Brightwave Wholesale')
         ->and($html)->toContain('Not approved')
-        ->and($html)->toContain('0 of 8 clear')
+        ->and($html)->toContain('0 of 9 clear')
         ->and($html)->toContain('All · 1')
         ->and($html)->toContain('Needs attention · 1')
         ->and($html)->toContain('Approved · 0')
@@ -67,7 +68,9 @@ it('shows Finance and Operations the list with the Admin-only line and no settin
 
 it('filters the list by a chip', function () {
     $admin = StaffConsole::admin();
-    SupplierPapersOnFile::required($admin, app(AddSupplier::class)->handle($admin, SupplierFactory::COMPLETE)->id);
+    $complete = app(AddSupplier::class)->handle($admin, SupplierFactory::COMPLETE)->id;
+    SupplierPapersOnFile::required($admin, $complete);
+    SupplierBankDetailsOnFile::required($admin, $complete);
     app(AddSupplier::class)->handle($admin, ['legal_name' => 'Brightwave Wholesale']);
     $this->actingAs($admin, 'staff');
 
@@ -93,7 +96,7 @@ it('adds a Supplier from the dialog, and refuses an empty legal name beside the 
     Livewire::test(SuppliersPage::class)
         ->callAction('add', data: ['legal_name' => 'Kable Co', 'doa_window_days' => '14'])
         ->assertHasNoActionErrors()
-        ->assertSet('notice', 'Added Kable Co, Not approved. Its checklist is 0 of 8 clear.');
+        ->assertSet('notice', 'Added Kable Co, Not approved. Its checklist is 0 of 9 clear.');
 
     expect(app(Suppliers::class)->list())->toHaveCount(1);
 });
@@ -125,6 +128,7 @@ it('shows a Supplier with gaps to an Admin: sections, Not stated, the checklist 
     $admin = StaffConsole::admin();
     $supplier = app(AddSupplier::class)->handle($admin, [...SupplierFactory::COMPLETE, 'tin' => null, 'counterfeit_terms' => null, 'doa_window_days' => '14']);
     SupplierPapersOnFile::required($admin, $supplier->id);
+    SupplierBankDetailsOnFile::required($admin, $supplier->id);
     StaffConsole::signIn($this, $admin);
 
     $html = $this->get('/console/suppliers/'.$supplier->id)->assertOk()->getContent();
@@ -168,6 +172,7 @@ it('refuses a forced "Approve the supplier" in words, and approves with a reason
     $admin = StaffConsole::admin();
     $supplier = app(AddSupplier::class)->handle($admin, [...SupplierFactory::COMPLETE, 'counterfeit_terms' => null]);
     SupplierPapersOnFile::required($admin, $supplier->id);
+    SupplierBankDetailsOnFile::required($admin, $supplier->id);
     $this->actingAs($admin, 'staff');
 
     Livewire::test(SupplierPage::class, ['supplier' => $supplier->id])
@@ -193,6 +198,7 @@ it('approves a clear Supplier from its page, and edits it with a reason without 
     $admin = StaffConsole::admin();
     $supplier = app(AddSupplier::class)->handle($admin, SupplierFactory::COMPLETE);
     SupplierPapersOnFile::required($admin, $supplier->id);
+    SupplierBankDetailsOnFile::required($admin, $supplier->id);
     $this->actingAs($admin, 'staff');
 
     Livewire::test(SupplierPage::class, ['supplier' => $supplier->id])
@@ -200,7 +206,7 @@ it('approves a clear Supplier from its page, and edits it with a reason without 
         ->assertSet('notice', 'Approved Northgate Distribution Ltd.')
         ->callAction('edit', data: [...SupplierFactory::COMPLETE, 'tin' => '', 'reason' => 'TIN to be checked'])
         ->assertHasNoActionErrors()
-        ->assertSet('notice', 'Saved the details of Northgate Distribution Ltd. Its checklist is 7 of 8 clear.')
+        ->assertSet('notice', 'Saved the details of Northgate Distribution Ltd. Its checklist is 8 of 9 clear.')
         ->mountAction('history')
         ->assertMountedActionModalSee('Supplier edited')
         ->assertMountedActionModalSee('Reason: TIN to be checked')

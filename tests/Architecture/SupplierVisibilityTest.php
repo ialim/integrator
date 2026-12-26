@@ -5,6 +5,8 @@ use App\Modules\Catalogue\Papers\PaperEvidence;
 use App\Modules\Catalogue\Papers\PaperType;
 use App\Modules\Catalogue\Queries\SupplierPapers;
 use App\Modules\Shared\Contracts\Clock;
+use App\Modules\Staff\Models\StaffRole;
+use Database\Factories\Catalogue\SupplierBankDetailsOnFile;
 use Database\Factories\Catalogue\SupplierFactory;
 use Database\Factories\Catalogue\SupplierPapersOnFile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -36,7 +38,7 @@ function routesOutsideConsole(): array
 it('has no route outside /console answered by the module that holds Suppliers', function () {
     $routes = routesOutsideConsole();
     $catalogue = array_filter($routes, fn (Route $route): bool => str_starts_with(ltrim($route->getActionName(), '\\'), 'App\\Modules\\Catalogue\\'));
-    $named = array_filter($routes, fn (Route $route): bool => Str::contains($route->uri().' '.$route->getName(), ['supplier', 'paper', 'evidence'], ignoreCase: true));
+    $named = array_filter($routes, fn (Route $route): bool => Str::contains($route->uri().' '.$route->getName(), ['supplier', 'paper', 'evidence', 'bank'], ignoreCase: true));
 
     expect($routes)->not->toBe([])
         ->and(array_map(fn (Route $route): string => $route->uri(), $catalogue))->toBe([])
@@ -64,6 +66,10 @@ it('says nothing of a Supplier on any page outside /console, signed in or out', 
     FakeS3::install();
     $supplier = app(AddSupplier::class)->handle($admin, SupplierFactory::COMPLETE);
     $paper = SupplierPapersOnFile::add($admin, $supplier->id, PaperType::DistributorLetter, ['name' => 'Zebrafinch Optics']);
+    $finance = StaffConsole::active($admin, StaffRole::Finance, 'Dayo Finance');
+    SupplierBankDetailsOnFile::inForce($admin, $finance, $supplier->id);
+    SupplierBankDetailsOnFile::ask($admin, $supplier->id, SupplierBankDetailsOnFile::DOLLARS);
+    $bank = [...array_values(array_diff_key(SupplierBankDetailsOnFile::NAIRA, ['currency' => 1])), ...array_values(array_diff_key(SupplierBankDetailsOnFile::DOLLARS, ['currency' => 1])), 'ending in'];
     $row = app(SupplierPapers::class)->find($supplier->id, $paper) ?? throw new LogicException('The paper is not on file.');
 
     if ($signedIn) {
@@ -82,7 +88,7 @@ it('says nothing of a Supplier on any page outside /console, signed in or out', 
         $answer = $response->baseResponse->getContent();
         $asked++;
 
-        foreach (['Northgate', 'RC 1234567', '12345678-0001', 'northgate.example', 'Full chargeback', 'Zebrafinch', $paper, $row->uploadId, PaperEvidence::PREFIX] as $value) {
+        foreach (['Northgate', 'RC 1234567', '12345678-0001', 'northgate.example', 'Full chargeback', 'Zebrafinch', $paper, $row->uploadId, PaperEvidence::PREFIX, ...$bank] as $value) {
             expect((string) $answer)->not->toContain($value, $address);
         }
     }

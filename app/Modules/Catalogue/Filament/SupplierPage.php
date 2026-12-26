@@ -40,6 +40,9 @@ use Livewire\Attributes\Locked;
  * new version (sent by resources/console/papers.ts) and withdraw the current
  * one with a reason; Finance opens them only.
  *
+ * Bank details ({@see ManagesBankDetails}) read masked to Admin and Finance,
+ * and as one line to Operations.
+ *
  * Operations and Admins edit the details, with a reason. Only an Admin
  * approves: "Approve the supplier" when every required item is Clear, and
  * otherwise the same button dashed and off with its reason beside it, plus
@@ -51,6 +54,7 @@ use Livewire\Attributes\Locked;
 final class SupplierPage extends Page
 {
     use GuardedByCapability;
+    use ManagesBankDetails;
     use ManagesSuppliers;
 
     public const NOT_FOUND = SuppliersPage::NOT_FOUND;
@@ -305,7 +309,7 @@ final class SupplierPage extends Page
             ->modalContent(function (): View {
                 $supplier = $this->record() ?? abort(404, self::NOT_FOUND);
 
-                return app(AuditHistory::class)->view([$supplier->auditSubject()], 'Nothing has been recorded for this Supplier yet.');
+                return app(AuditHistory::class)->view([$supplier->auditSubject()], 'Nothing has been recorded for this Supplier yet.', $this->canShowBankDetails() ? [] : self::BANK_AUDIT_ACTIONS);
             })
             ->modalSubmitAction(false)
             ->modalCancelActionLabel('Close');

@@ -41,6 +41,7 @@ use App\Modules\Shared\Uploads\UploadStatus;
 use App\Modules\Staff\Capabilities\CapabilityRefused;
 use App\Modules\Staff\Models\StaffMember;
 use App\Modules\Staff\Models\StaffRole;
+use Database\Factories\Catalogue\SupplierBankDetailsOnFile;
 use Database\Factories\Catalogue\SupplierFactory;
 use Database\Factories\Catalogue\SupplierPapersOnFile;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -506,6 +507,7 @@ it('reads Expired from the next day; the item needs action and the approval is u
     filePaper($s, PaperType::Agreement);
     filePaper($s, details: ['expires_on' => '2026-12-31']);
     filePaper($s, PaperType::Tin);
+    SupplierBankDetailsOnFile::required($s['admin'], $s['supplier']);
     app(ApproveSupplier::class)->handle($s['admin'], $s['supplier']);
     app(Clock::class)->set('2027-01-01T09:00:00Z');
     $supplier = app(Suppliers::class)->find($s['supplier']);
@@ -513,7 +515,7 @@ it('reads Expired from the next day; the item needs action and the approval is u
     expect(papersOnFile($s))->toContain('CAC certificate 1: Expired')
         ->and(checklistWords($s, PaperType::Cac))->toBe('Needs action: expired on 31 Dec 2026')
         ->and($supplier->isApproved)->toBeTrue()
-        ->and($supplier->progressWords())->toBe('7 of 8 clear')
+        ->and($supplier->progressWords())->toBe('8 of 9 clear')
         ->and(app(Suppliers::class)->list(Suppliers::NEEDS_ATTENTION))->toHaveCount(1);
 });
 
@@ -524,6 +526,7 @@ it('holds back approval while a required paper is expired, naming it, but not ap
     filePaper($s, PaperType::Tin);
     app(Clock::class)->set('2027-01-01T09:00:00Z');
 
+    SupplierBankDetailsOnFile::required($s['admin'], $s['supplier']);
     expect(fn () => app(ApproveSupplier::class)->handle($s['admin'], $s['supplier']))
         ->toThrow(TransitionRefused::class, '1 required item needs action: CAC certificate')
         ->and(app(Suppliers::class)->find($s['supplier'])->isApproved)->toBeFalse()
@@ -754,7 +757,7 @@ it('leaves a Supplier approved before its papers approved, its new items at Need
     app(ApproveSupplierWithReason::class)->handle($s['admin'], $s['supplier'], 'Agreed');
     $supplier = app(Suppliers::class)->find($s['supplier']);
 
-    expect($supplier->isApproved)->toBeTrue()->and($supplier->progressWords())->toBe('5 of 8 clear');
+    expect($supplier->isApproved)->toBeTrue()->and($supplier->progressWords())->toBe('5 of 9 clear');
 
     foreach ([PaperType::Agreement, PaperType::Cac, PaperType::Tin, PaperType::SonNcc, PaperType::DistributorLetter] as $type) {
         expect(checklistWords($s, $type))->toBe('Needs action: not on file');

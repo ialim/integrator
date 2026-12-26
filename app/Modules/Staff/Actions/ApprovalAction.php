@@ -3,6 +3,7 @@
 namespace App\Modules\Staff\Actions;
 
 use App\Modules\Shared\Actions\Action;
+use App\Modules\Shared\Approvals\GuardedChange;
 use App\Modules\Shared\Approvals\TwoPersonChanges;
 use App\Modules\Shared\Audit\Actor;
 use App\Modules\Shared\Capabilities\CapabilityCheck;
@@ -19,6 +20,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use LogicException;
+use SensitiveParameter;
 
 /**
  * What the Actions on a change that needs a second person share (AD-23):
@@ -84,9 +86,21 @@ abstract class ApprovalAction extends Action
      *
      * @param  Model|null  $by  who decided or withdrew it; null when it lapses
      * @param  string|null  $note  kept with it, and shown to whoever asked
+     *
+     * @throws NoteRefused when a person wrote words this kind of change does not allow to be kept
      */
-    protected function close(PendingApproval $approval, string $move, Actor $actor, ?Model $by, CarbonImmutable $at, ?string $note): void
+    protected function close(PendingApproval $approval, string $move, Actor $actor, ?Model $by, CarbonImmutable $at, #[SensitiveParameter] ?string $note): void
     {
+        $change = $this->changes->of($approval->kind);
+
+        if ($by !== null && $note !== null && $change instanceof GuardedChange) {
+            $refusal = $change->refuseNote($approval->change_id, $note);
+
+            if ($refusal !== null) {
+                throw new NoteRefused($refusal);
+            }
+        }
+
         $to = $this->move($approval, 'status', $move);
 
         if (! $to instanceof ApprovalStatus) {
@@ -95,7 +109,7 @@ abstract class ApprovalAction extends Action
 
         $approval->forceFill(['closed_by' => $by?->getKey(), 'closed_at' => $at, 'closing_note' => $note])->save();
         $this->audit($actor, "approvals.change_{$to->value}", $approval, [
-            'change' => $this->changes->of($approval->kind)->describe($approval->change_id)->title,
+            'change' => $change->describe($approval->change_id)->title,
             'status' => ['from' => ApprovalStatus::Waiting->value, 'to' => $to->value],
             'asked_by' => $approval->requested_by,
             ...($note === null ? [] : [$to === ApprovalStatus::Approved ? 'note' : 'reason' => $note]),

@@ -45,7 +45,7 @@ final class Suppliers
         self::NOT_APPROVED => 'Not approved',
     ];
 
-    public function __construct(private readonly Clock $clock) {}
+    public function __construct(private readonly Clock $clock, private readonly SupplierBankAccounts $bank) {}
 
     /**
      * Every Supplier the chip lets through, by legal name. Until Story 2.20,
@@ -83,7 +83,7 @@ final class Suppliers
     {
         $supplier = Supplier::query()->find($id);
 
-        return $supplier instanceof Supplier ? $this->record($supplier, SupplierChecklist::items(), SupplierPapers::currentOf([$supplier->id])) : null;
+        return $supplier instanceof Supplier ? $this->record($supplier, SupplierChecklist::items(), SupplierPapers::currentOf([$supplier->id]), $this->bank->standings([$supplier->id])) : null;
     }
 
     /**
@@ -148,9 +148,11 @@ final class Suppliers
         $items = SupplierChecklist::items();
 
         $suppliers = array_values(Supplier::query()->orderByRaw('lower(legal_name)')->orderBy('id')->get()->all());
-        $papers = SupplierPapers::currentOf(array_map(fn (Supplier $supplier): string => $supplier->id, $suppliers));
+        $ids = array_map(fn (Supplier $supplier): string => $supplier->id, $suppliers);
+        $papers = SupplierPapers::currentOf($ids);
+        $bank = $this->bank->standings($ids);
 
-        return array_map(fn (Supplier $supplier): SupplierRecord => $this->record($supplier, $items, $papers), $suppliers);
+        return array_map(fn (Supplier $supplier): SupplierRecord => $this->record($supplier, $items, $papers, $bank), $suppliers);
     }
 
     private static function passes(SupplierRecord $supplier, string $chip): bool
@@ -166,8 +168,9 @@ final class Suppliers
     /**
      * @param  list<OnboardingChecklistItem>  $items
      * @param  array<string, list<SupplierPaper>>  $papers  Supplier id => its current papers
+     * @param  array<string, BankDetailsStanding>  $bank  Supplier id => how its bank details stand
      */
-    private function record(Supplier $supplier, array $items, array $papers): SupplierRecord
+    private function record(Supplier $supplier, array $items, array $papers, array $bank): SupplierRecord
     {
         $details = [];
 
@@ -186,7 +189,7 @@ final class Suppliers
             $supplier->approved_at,
             $supplier->approval_reason,
             $this->productCount($supplier->id),
-            SupplierChecklist::evaluate($supplier, $items, $papers[$supplier->id] ?? [], PaperDates::current($this->clock)),
+            SupplierChecklist::evaluate($supplier, $items, $papers[$supplier->id] ?? [], $bank[$supplier->id], PaperDates::current($this->clock)),
         );
     }
 }

@@ -72,12 +72,14 @@ abstract class SupplierAction extends Action
      * Locks the acting staff member and checks the Action's capability on
      * them as read under the lock.
      *
+     * @param  string  $alsoLocked  other staff members the change names, by id, locked in the same call
+     *
      * @throws AuthorizationException
      */
-    protected function lockActor(Model $actor): Model
+    protected function lockActor(Model $actor, string ...$alsoLocked): Model
     {
         $id = (string) $actor->getKey();
-        $locked = app(LockStaffMember::class)->handle($id);
+        $locked = app(LockStaffMember::class)->handle($id, ...array_diff($alsoLocked, [$id]));
         $current = $locked[$id] ?? throw new AuthorizationException('Only an active staff member can change Suppliers. Nothing was changed.');
         $this->authorizeCapability($current);
 

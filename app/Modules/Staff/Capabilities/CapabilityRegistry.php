@@ -14,7 +14,7 @@ use ReflectionClass;
 /**
  * The FR-52 capability matrix, the single source of truth: each capability
  * and the groups that hold it (Finance, Operations, the Support duties, and
- * Admin, which holds every capability). Page access, the rail, every Action's
+ * Admin, which holds every capability but those declared without it). Page access, the rail, every Action's
  * server check and the Staff page's Duties column all read it.
  *
  * A container singleton. Every module, Staff included, declares its
@@ -48,7 +48,7 @@ final class CapabilityRegistry
     }
 
     /**
-     * The groups that hold $capability, Admin last.
+     * The groups that hold $capability, Admin last when it is one.
      *
      * @return list<CapabilityGroup>
      */
@@ -76,8 +76,7 @@ final class CapabilityRegistry
 
     /**
      * Whether $member may use $capability now: an account that can sign in,
-     * holding a group that holds it. Admin holds every capability. An unknown
-     * capability is a programming error, never a quiet yes.
+     * holding a group that holds it. An unknown capability is a programming error, never a quiet yes.
      */
     public function allows(StaffMember $member, string $capability): bool
     {
@@ -188,12 +187,16 @@ final class CapabilityRegistry
             ->all();
     }
 
-    /** "Ask Ada Founder.": the first active holder by name, or the role when nobody is active. */
+    /** "Ask Ada Founder.": the first active holder by name, or what to ask an Admin when nobody is active. */
     public function askWords(string $capability, ?StaffMember $except = null): string
     {
         $holder = $this->activeHolders($capability, $except)[0] ?? null;
 
-        return $holder === null ? 'Ask an Admin.' : "Ask {$holder->name}.";
+        return match (true) {
+            $holder !== null => "Ask {$holder->name}.",
+            in_array(CapabilityGroup::Admin, $this->groupsHolding($capability), true) => 'Ask an Admin.',
+            default => 'Nobody active can do it now: ask an Admin to add someone who can.',
+        };
     }
 
     /** "The Staff page is for Admins. Ask Ada Founder." */

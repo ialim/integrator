@@ -33,6 +33,11 @@ return [
         'provider' => env('FILE_SCANNER'),
     ],
 
+    // The key that seals Suppliers' bank details (AD-27): its own, never APP_KEY. Empty: saving and showing them is refused.
+    'supplier_bank_details' => [
+        'key' => env('SUPPLIER_BANK_DETAILS_KEY'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

@@ -8,7 +8,8 @@ use App\Modules\Shared\Capabilities\CapabilityGroup;
 /**
  * The Catalogue module's capabilities, declared into the shared
  * {@see CapabilityDeclarations} from its service provider (ADR 0002). Admin
- * holds every capability without being listed.
+ * holds every capability without being listed, except agreeing to a
+ * Supplier's bank details, which is Finance's alone (AD-27).
  */
 final class CatalogueCapabilities
 {
@@ -26,6 +27,15 @@ final class CatalogueCapabilities
 
     /** Choosing which onboarding checklist items approval needs: Admins only. */
     public const CONFIGURE_ONBOARDING = 'catalogue.onboarding.configure';
+
+    /** Entering a Supplier's bank details, for Finance to agree to: Admins only. */
+    public const REQUEST_BANK_DETAILS = 'catalogue.supplier_bank_details.request';
+
+    /** Agreeing to a Supplier's bank details, or declining them: Finance only, never an Admin. */
+    public const APPROVE_BANK_DETAILS = 'catalogue.supplier_bank_details.approve';
+
+    /** Seeing a Supplier's bank details masked, and showing them in full with a reason code: Finance. */
+    public const SHOW_BANK_DETAILS = 'catalogue.supplier_bank_details.show';
 
     /** Opening the Products list and a Product's page: Finance and Operations, read-only for Finance. */
     public const VIEW_PRODUCTS = 'catalogue.products.view';
@@ -46,6 +56,9 @@ final class CatalogueCapabilities
         $declarations->declare(self::RECORD_SUPPLIERS, 'Recording and editing Suppliers', CapabilityGroup::Operations);
         $declarations->declare(self::APPROVE_SUPPLIERS, 'Approving Suppliers');
         $declarations->declare(self::CONFIGURE_ONBOARDING, 'Changing the Supplier onboarding checklist');
+        $declarations->declare(self::REQUEST_BANK_DETAILS, 'Entering a Supplier\'s bank details');
+        $declarations->declareWithoutAdmin(self::APPROVE_BANK_DETAILS, 'Agreeing to a Supplier\'s bank details', CapabilityGroup::Finance);
+        $declarations->declare(self::SHOW_BANK_DETAILS, 'Showing a Supplier\'s bank details', CapabilityGroup::Finance);
         $declarations->declare(self::VIEW_PRODUCTS, 'The Products pages', CapabilityGroup::Finance, CapabilityGroup::Operations);
         $declarations->declare(self::RECORD_PRODUCTS, 'Creating and editing Products and their Supplier Costs', CapabilityGroup::Operations);
         $declarations->declare(self::PRODUCT_LIFECYCLE, 'Making Products active, discontinuing and quarantining them', CapabilityGroup::Operations);

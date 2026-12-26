@@ -10,6 +10,7 @@ use App\Modules\Staff\Queries\Approval;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use SensitiveParameter;
 
 /**
  * Records that a second person approved a change (AD-23). A nested Action: a
@@ -23,11 +24,12 @@ final class RecordApproval extends ApprovalAction
     public const MOVE = 'approve';
 
     /**
+     * @throws NoteRefused when the note holds words this kind does not allow to be kept
      * @throws TransitionRefused when it is already closed, has lapsed, or is $actor's own
      * @throws AuthorizationException when $actor may not decide this kind
      * @throws ModelNotFoundException when no such request of $kind exists
      */
-    public function handle(Model $actor, string $kind, string $approvalId, string $note): Approval
+    public function handle(Model $actor, string $kind, string $approvalId, #[SensitiveParameter] string $note): Approval
     {
         return $this->transaction(function () use ($actor, $kind, $approvalId, $note): Approval {
             $this->assertLocked(LockStaffMember::ROOT, (string) $actor->getKey());

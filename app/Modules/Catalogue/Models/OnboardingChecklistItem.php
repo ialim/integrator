@@ -8,8 +8,8 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * One item of the Supplier onboarding checklist an Admin configures (FR-81):
  * its key, whether approval needs it, and its place in the list. Migrations
- * insert the items: Story 2.2's five and Story 2.6's five documents. Story
- * 2.9 adds the bank item as one more row. Changed only through
+ * insert the items: Story 2.2's five, Story 2.6's five documents and
+ * Story 2.9's bank details. Changed only through
  * SetChecklistItemRequired, never an `.env` entry.
  *
  * @property string $id
@@ -40,6 +40,8 @@ final class OnboardingChecklistItem extends Model
     public const SON_NCC_CERTIFICATE = 'son_ncc_certificate';
 
     public const DISTRIBUTOR_LETTER = 'distributor_letter';
+
+    public const BANK_DETAILS = 'bank_details';
 
     /** The three agreement terms: always required, by the Action and by a database CHECK. */
     public const ALWAYS_REQUIRED = [self::RETURNS_TERMS, self::DOA_TERMS, self::COUNTERFEIT_CHARGEBACK];

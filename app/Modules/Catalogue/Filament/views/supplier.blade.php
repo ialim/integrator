@@ -1,11 +1,12 @@
 {{--
     One Supplier's page: Business details, Contacts, Agreement terms, Papers,
-    then the Onboarding checklist and its approve routes. A missing detail reads
+    Bank details, then the Onboarding checklist and its approve routes. A missing detail reads
     "Not stated". An off "Approve the supplier" stays visible and dashed,
     focusable, with its reason beside it, which is focusable too (UX-DR29).
     Finance and Operations see one line instead of the approve buttons.
 --}}
 <x-filament-panels::page>
+    <x-shared::focus-listener />
     @php($supplier = $this->record())
     @php($d = fn (string $field) => ($v = $supplier->detail($field)) === null ? 'Not stated' : (string) $v)
 
@@ -77,6 +78,8 @@
     </section>
 
     @include('catalogue::supplier-papers')
+
+    @include('catalogue::supplier-bank-details')
 
     <section class="console-panel" aria-labelledby="supplier-checklist-heading" data-onboarding-checklist>
         <h2 id="supplier-checklist-heading" class="console-panel-heading">Onboarding checklist</h2>

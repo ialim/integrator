@@ -112,6 +112,16 @@ Related: [alerts.md](alerts.md) (heartbeat and email), [restore-runbook.md](rest
       agreement, CAC and TIN items read Needs action until those papers are uploaded. An approved Supplier
       stays approved. Until a scan provider is chosen no paper goes on file, so an Admin can approve a new
       Supplier only with a reason, or after making those three items optional in the onboarding settings.
+- [ ] **Make the bank-details key before Finance or an Admin uses bank details** (`SUPPLIER_BANK_DETAILS_KEY`
+      in section 6) and escrow it. Then run `php artisan suppliers:check-bank-details` in the command
+      runner: it says whether the key is usable. Until it is, saving and showing bank details is refused and
+      the rest of the console works.
+- [ ] **Prove the escrowed copy of that key as soon as the first bank details are stored**, in a
+      [restore drill](restore-runbook.md#the-quarterly-drill): before then there is nothing for it to open.
+- [ ] **Expect every Supplier's checklist to need action after the deploy that adds bank details**: "Bank
+      details" reads Needs action until an Admin enters them and a Finance member agrees. An approved
+      Supplier stays approved. It takes two people, so there must be an active Finance member. An Admin can
+      make the item optional in the onboarding settings.
 - [ ] Create a key for the backup runner: read-only on this bucket if Laravel Cloud offers one, otherwise
       the bucket's own key. Note its endpoint, bucket name, key id and secret for section 7
       (`SOURCE_S3_*`).
@@ -128,6 +138,7 @@ Enter secrets in Laravel Cloud's environment settings, which is the host's secre
 | `APP_DEBUG` | `false` | no |
 | `APP_URL` | the production URL, `https://...` | no |
 | `APP_KEY` | generate once with `php artisan key:generate --show`; store a copy offline with the backup key | **yes** |
+| `SUPPLIER_BANK_DETAILS_KEY` | seals Suppliers' bank details. Generate once with `php artisan key:generate --show`, a **different** value from `APP_KEY` (the app refuses the same one); store a copy offline with the backup key **before** the first details are saved. Never change it: there is no key rotation, and details sealed under a lost key cannot be read or replaced | **yes** |
 | `LOG_CHANNEL` | `json_stderr` (JSON lines with the request id, collected from stderr) | no |
 | `LOG_LEVEL` | `info` | no |
 | `DB_CONNECTION` | `pgsql` | no |

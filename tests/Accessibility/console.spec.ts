@@ -9,7 +9,8 @@ import { totp } from './totp';
  * the Platform Rate page with its dialogs and its reconfirmation,
  * the Approvals page with its dialogs, as a second person and as whoever asked,
  * the Suppliers list and a Supplier's page with their dialogs and its papers
- * (sent to object storage and checked by the queue), the Products
+ * (sent to object storage and checked by the queue) and bank details, asked
+ * for by an Admin and agreed to by Finance, the Products
  * list with its chips and search, and a Product's full-page form with its
  * error summary and draft, its "Before it can go live" checklist and its
  * lifecycle dialogs, its photos sent to object storage and checked by the queue,
@@ -19,13 +20,15 @@ import { totp } from './totp';
  * Off, one active Finance account, two Product Ranges, three Suppliers and
  * four Products: a draft with gaps, an active one, a quarantined one and a
  * discontinued one, and a Platform Rate last confirmed yesterday, with a
- * change of it that Finance asked a second person for (`app:seed-test-state first-admin invited-staff
- * active-operations active-finance product-ranges suppliers products platform-rate rate-request`).
+ * change of it that Finance asked a second person for, and one Supplier's bank
+ * details in force and another's waiting for Finance (`app:seed-test-state first-admin invited-staff
+ * active-operations active-finance product-ranges suppliers products platform-rate rate-request
+ * supplier-bank-details`).
  * The test values match database/factories/Staff/FirstAdminFactory.php,
  * StaffAccountFactory.php, InvitedStaffScenario.php,
  * ActiveOperationsScenario.php, ActiveFinanceScenario.php and
  * database/factories/Catalogue/ProductRangesScenario.php,
- * SuppliersScenario.php and ProductsScenario.php, and
+ * SuppliersScenario.php, SupplierBankDetailsOnFile.php and ProductsScenario.php, and
  * database/factories/Pricing/PlatformRateScenario.php and PlatformRateRequestScenario.php.
  */
 const email = process.env.A11Y_STAFF_EMAIL ?? 'founder@example.test';
@@ -597,10 +600,12 @@ test('the Approvals page as a second person: the rail count read in words, what 
     await expectOneTopHeading(page);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Approvals');
 
-    const waiting = page.getByRole('list', { name: 'Waiting for a second person' });
-    await expect(waiting.getByRole('button')).toHaveCount(1);
-    await expect(waiting.getByRole('button')).toContainText('Platform Rate +3.4%');
-    await expect(waiting.getByRole('button')).toContainText('Asked by Dayo F., Finance');
+    // The Admin's own request, for a Supplier's bank details, is listed but not counted.
+    const list = page.getByRole('list', { name: 'Waiting for a second person' });
+    await expect(list.getByRole('button')).toHaveCount(2);
+    const waiting = list.getByRole('button', { name: /^Platform Rate/ });
+    await expect(waiting).toContainText('Platform Rate +3.4%');
+    await expect(waiting).toContainText('Asked by Dayo F., Finance');
 
     const opened = page.getByRole('region', { name: 'Platform Rate: ₦1,368.00 to ₦1,414.50' });
     await expect(opened).toContainText('The bank moved after the 10:30 am announcement');
@@ -612,7 +617,7 @@ test('the Approvals page as a second person: the rail count read in words, what 
 
     // Opening a request by keyboard moves focus to its heading.
     const heading = opened.getByRole('heading', { level: 2 });
-    await waiting.getByRole('button').focus();
+    await waiting.focus();
     expect(await focusRingWidth(page)).toBe('3px');
     await page.keyboard.press('Enter');
     await expect(heading).toBeFocused();
@@ -877,7 +882,12 @@ test('the Approvals page as Finance: from the Platform Rate page to an approval 
     ).toBeVisible();
     await expect(heading).toBeFocused();
     await expect(page.locator('[data-outcome]')).toContainText(/^Approved by Dayo F\. at /);
-    await expect(page.locator('[data-none-waiting]')).toBeVisible();
+    // The bank details an Admin entered still wait for Finance.
+    await expect(
+        page.getByRole('list', { name: 'Waiting for a second person' }).getByRole('button', {
+            name: /Bank details: Brightwave Wholesale Ltd/,
+        }),
+    ).toBeVisible();
     await expectNoViolations(page, 'the Approvals page, approved');
 
     // The reason an Admin gave for declining Finance's own request.
@@ -981,7 +991,7 @@ test('the Suppliers pages as Admin: chips with counts, dialogs, the checklist in
         'Checklist',
     ]);
     await expect(page.getByRole('row', { name: /Brightwave Wholesale/ })).toContainText('Not approved');
-    await expect(page.getByRole('row', { name: /Northgate Distribution/ })).toContainText('8 of 8 clear');
+    await expect(page.getByRole('row', { name: /Northgate Distribution/ })).toContainText('9 of 9 clear');
     await expect(page.getByRole('row', { name: /Sentinel Imports/ })).toContainText('Approved with a reason');
     await expect(page.getByText('Only an Admin approves Suppliers or changes the checklist.')).toHaveCount(0);
     await expectNoViolations(page, 'the Suppliers list');
@@ -1039,19 +1049,26 @@ test('the Suppliers pages as Admin: chips with counts, dialogs, the checklist in
         'aria-current',
         'page',
     );
-    for (const section of ['Business details', 'Contacts', 'Agreement terms', 'Papers', 'Onboarding checklist']) {
+    for (const section of [
+        'Business details',
+        'Contacts',
+        'Agreement terms',
+        'Papers',
+        'Bank details',
+        'Onboarding checklist',
+    ]) {
         await expect(page.getByRole('heading', { level: 2, name: section })).toBeVisible();
     }
 
     const checklist = page.getByRole('list', { name: 'Onboarding checklist' });
-    await expect(checklist.getByRole('listitem')).toHaveCount(10);
+    await expect(checklist.getByRole('listitem')).toHaveCount(11);
     await expect(checklist.getByRole('listitem').first()).toContainText('Business details');
     await expect(checklist.getByRole('listitem').first()).toContainText('Needs action');
     await expect(checklist.getByRole('listitem').nth(3)).toContainText('Clear · 14 days');
 
     const off = page.getByRole('button', { name: 'Approve the supplier' });
     await expect(off).toHaveAttribute('aria-disabled', 'true');
-    await expect(off).toHaveAccessibleDescription(/^Off because 6 required items need action:/);
+    await expect(off).toHaveAccessibleDescription(/^Off because 7 required items need action:/);
     await off.focus();
     expect(await focusRingWidth(page)).toBe('3px');
     await page.keyboard.press('Tab');
@@ -1059,7 +1076,7 @@ test('the Suppliers pages as Admin: chips with counts, dialogs, the checklist in
     const reason = page.locator('#supplier-approve-why');
     await reason.focus();
     await expect(reason).toBeFocused();
-    await expect(reason).toContainText('Off because 6 required items need action');
+    await expect(reason).toContainText('Off because 7 required items need action');
     await expectNoViolations(page, 'a Supplier with gaps');
 
     // Approve with a reason: an empty reason is refused beside the field; cancelled, nothing changes.
@@ -1068,7 +1085,7 @@ test('the Suppliers pages as Admin: chips with counts, dialogs, the checklist in
         dialog.getByRole('heading', { name: 'Approve Brightwave Wholesale Ltd with a reason?' }),
     ).toBeVisible();
     await expect(dialog.getByLabel('Reason')).toHaveAttribute('required', /.*/);
-    await expect(dialog).toContainText('Off because 6 required items need action');
+    await expect(dialog).toContainText('Off because 7 required items need action');
     await expectNoViolations(page, 'the approve with a reason dialog');
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -1100,6 +1117,157 @@ test('the Suppliers pages as Admin: chips with counts, dialogs, the checklist in
     await expectNoViolations(page, 'a Supplier approved with a reason');
 });
 
+test("a Supplier's bank details as Admin: masked and read in words, the off button and its reason, shown in full with a reason code by keyboard, asked for, 200% zoom", async ({
+    page,
+    context,
+}) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await waitForNextCode();
+    await firstStep(page);
+    await page.getByRole('textbox', { name: 'Code from your authenticator app' }).fill(totp(secret));
+    await page.waitForURL('**/console/today');
+
+    // Waiting for Finance: its state in words, and the change button off with its reason.
+    await page.goto('/console/suppliers');
+    await page.getByRole('link', { name: 'Brightwave Wholesale Ltd' }).click();
+    await page.waitForURL('**/console/suppliers/*');
+    const panel = page.getByRole('region', { name: 'Bank details' });
+    await expect(panel).toContainText('Bank details waiting for Finance');
+    await expect(panel.locator('[data-masked-number] .sr-only')).toHaveText('ending in 8823');
+    await expect(panel.locator('[data-masked-number] [aria-hidden="true"]')).toHaveText('•••• 8823');
+    const off = panel.getByRole('button', { name: 'Add bank details…' });
+    await expect(off).toHaveAttribute('aria-disabled', 'true');
+    await expect(off).toHaveAccessibleDescription(/^Off because a change already waits for Finance\./);
+    await expectNoViolations(page, 'bank details waiting for Finance');
+
+    // In force: shown in full only after a reason code.
+    await page.goto('/console/suppliers');
+    await page.getByRole('link', { name: 'Northgate Distribution Ltd' }).click();
+    await page.waitForURL('**/console/suppliers/*');
+    await expect(panel).toContainText('Bank details on file');
+    await expect(panel.locator('[data-masked-number] .sr-only')).toHaveText('ending in 4417');
+    await expect(page.getByText('0690384417')).toHaveCount(0);
+    const dialog = page.locator('.fi-modal-open .fi-modal-window');
+    const summary = dialog.locator('[data-error-summary]');
+    await panel.getByRole('button', { name: 'Show full details… in force now' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByRole('heading', { name: 'Show the full bank details?' })).toBeVisible();
+    await expect(dialog.getByLabel('Note')).toBeHidden();
+    await dialog.getByRole('button', { name: 'Show the details' }).press('Enter');
+    await expect(summary).toBeFocused();
+    const why = dialog.getByLabel('Why you need them');
+    await expectErrorTiedToField(page, why, 'Choose why you need the full details.');
+    await expectNoViolations(page, 'the show bank details dialog with an error');
+    await why.selectOption({ label: 'Other, with a note' });
+    await expect(dialog.getByLabel('Note')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Show the details' }).press('Enter');
+    await expectErrorTiedToField(page, dialog.getByLabel('Note'), 'Say in the note why you need them.');
+    await expectWorksAt200PercentZoom(page, 'the show bank details dialog');
+    await why.selectOption({ label: 'Paying the Supplier' });
+    await dialog.getByRole('button', { name: 'Show the details' }).press('Enter');
+
+    const full = dialog.locator('[data-bank-details-in-full]');
+    await expect(full).toContainText('0690384417');
+    await expect(full).toBeFocused();
+    await expectNoViolations(page, 'the full bank details');
+    await expectWorksAt200PercentZoom(page, 'the full bank details');
+    await dialog.getByRole('button', { name: 'Copy the Account number' }).press('Enter');
+    await expect(dialog.getByRole('button', { name: 'Copied the Account number' })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('0690384417');
+    await expect(dialog.getByRole('button', { name: 'Copy the Account number' })).toBeVisible();
+
+    // Closed: gone from the page, and focus is back in the panel.
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect.poll(async () => (await page.content()).includes('0690384417')).toBe(false);
+    await expect(panel.getByRole('button', { name: 'Show full details… in force now' })).toBeFocused();
+
+    // A change: every refusal at once, the dollar fields only for dollars, then asked for.
+    await panel.getByRole('button', { name: 'Change bank details…' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByRole('heading', { name: 'Bank details of Northgate Distribution Ltd' })).toBeVisible();
+    await expect(dialog.getByLabel('Account number')).toHaveValue('');
+    await expect(dialog.getByLabel('SWIFT or BIC code')).toBeHidden();
+    await dialog.getByLabel('Currency of the account').selectOption({ label: 'US dollars (USD)' });
+    await expect(dialog.getByLabel('SWIFT or BIC code')).toBeVisible();
+    await expectNoViolations(page, 'the change bank details dialog');
+    await dialog.getByRole('button', { name: 'Ask Finance to agree' }).press('Enter');
+    await expect(summary).toContainText('There are 6 problems. Nothing was saved.');
+    await expect(summary).toBeFocused();
+    await expectErrorTiedToField(page, dialog.getByLabel('SWIFT or BIC code'), 'Enter the SWIFT or BIC code.');
+    await expectNoViolations(page, 'the change bank details dialog with errors');
+    await expectWorksAt200PercentZoom(page, 'the change bank details dialog');
+    await summary.getByRole('link', { name: 'Enter the account number.' }).press('Enter');
+    await expect(dialog.getByLabel('Account number')).toBeFocused();
+    await dialog.getByLabel('Currency of the account').selectOption({ label: 'Naira (NGN)' });
+    await dialog.getByLabel('Bank', { exact: false }).first().fill('Example Bank of Abuja');
+    await dialog.getByLabel('Account name').fill('Northgate Distribution Ltd');
+    await dialog.getByLabel('Account number').fill('0123987654');
+    await dialog.getByLabel('Reason').fill('They moved banks');
+    await dialog.getByRole('button', { name: 'Ask Finance to agree' }).press('Enter');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(
+        page.locator('main').getByRole('status').filter({ hasText: 'Asked Finance to agree to these bank details.' }),
+    ).toBeVisible();
+    await expect(page.locator('#supplier-bank-heading')).toBeFocused();
+    await expect(panel).toContainText('Bank details waiting for Finance');
+    await expectNoViolations(page, 'bank details in force with a change waiting');
+    await expectWorksAt200PercentZoom(page, 'bank details in force with a change waiting');
+
+    // On the Approvals page an Admin who asked cannot decide it.
+    await page.goto('/console/approvals');
+    await page.getByRole('button', { name: /^Bank details: Northgate Distribution Ltd Asked by you/ }).press('Enter');
+    await expect(page.locator('#approval-heading')).toHaveText('Bank details of Northgate Distribution Ltd');
+    await expect(page.getByRole('button', { name: 'Approve the change…' })).toHaveAttribute('aria-disabled', 'true');
+    await expectNoViolations(page, "an Admin's own bank details request");
+});
+
+test("a Supplier's bank details as Finance: Approve off until they are shown, then agreed by keyboard", async ({
+    page,
+}) => {
+    await waitForNextCode();
+    await firstStep(page, { email: financeEmail, password: financePassword });
+    await page.getByRole('textbox', { name: 'Code from your authenticator app' }).fill(totp(financeSecret));
+    await page.waitForURL('**/console/today');
+
+    await page.goto('/console/approvals');
+    await page.getByRole('button', { name: /Bank details: Brightwave Wholesale Ltd/ }).press('Enter');
+    await expect(page.locator('#approval-heading')).toHaveText('Bank details of Brightwave Wholesale Ltd');
+    const approve = page.getByRole('button', { name: 'Approve the change…' });
+    await expect(approve).toHaveAttribute('aria-disabled', 'true');
+    await expect(approve).toHaveAccessibleDescription(/^Off until you have seen what you are agreeing to/);
+    await expect(page.getByRole('button', { name: 'Decline…' })).toBeVisible();
+    await expectNoViolations(page, 'bank details not shown yet on the Approvals page');
+    await expectWorksAt200PercentZoom(page, 'bank details not shown yet on the Approvals page');
+
+    await page.getByRole('link', { name: 'Open the bank details of Brightwave Wholesale Ltd' }).press('Enter');
+    await page.waitForURL('**/console/suppliers/*');
+    const panel = page.getByRole('region', { name: 'Bank details' });
+    const dialog = page.locator('.fi-modal-open .fi-modal-window');
+    await expect(panel.getByRole('button', { name: /^(Add|Change) bank details/ })).toHaveCount(0);
+    await panel.getByRole('button', { name: 'Show full details… waiting for Finance' }).press('Enter');
+    await dialog.getByLabel('Why you need them').selectOption({ label: 'Checking with the Supplier or bank' });
+    await dialog.getByRole('button', { name: 'Show the details' }).press('Enter');
+    await expect(dialog.locator('[data-bank-details-in-full]')).toContainText('771905528823');
+    await expect(dialog.getByRole('button', { name: 'Copy the SWIFT or BIC code' })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close' }).last().press('Enter');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    await panel.getByRole('link', { name: 'decide on the Approvals page' }).press('Enter');
+    await page.waitForURL('**/console/approvals?request=*');
+    await expect(approve).not.toHaveAttribute('aria-disabled', 'true');
+    await approve.press('Enter');
+    await dialog.getByRole('button', { name: 'Approve the change' }).press('Enter');
+    await expect(
+        page
+            .locator('main')
+            .getByRole('status')
+            .filter({ hasText: 'Approved. Brightwave Wholesale Ltd now has these bank details in force.' }),
+    ).toBeVisible();
+    await expect(page.locator('[data-outcome]')).toContainText(/^Approved by Dayo F\. at /);
+    await expectNoViolations(page, 'bank details agreed to');
+});
+
 test('the Suppliers pages as Operations: add and edit, no approve or settings buttons, one line instead, nothing greyed out', async ({
     page,
 }) => {
@@ -1126,6 +1294,10 @@ test('the Suppliers pages as Operations: add and edit, no approve or settings bu
     await expect(page.getByText('Only an Admin approves Suppliers or changes the checklist.')).toBeVisible();
     await expect(page.getByRole('button', { name: /^Approve/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Edit details…' })).toBeVisible();
+    const bank = page.getByRole('region', { name: 'Bank details' });
+    await expect(bank.locator('p')).toHaveText(['Bank details on file']);
+    await expect(bank.getByRole('button')).toHaveCount(0);
+    expect(await page.content()).not.toMatch(/771905528823|ending in|•••• /);
     await expect(page.locator('main [disabled], main [aria-disabled="true"]')).toHaveCount(0);
     await expectNoViolations(page, 'a Supplier for Operations');
     await expectWorksAt200PercentZoom(page, 'a Supplier for Operations');

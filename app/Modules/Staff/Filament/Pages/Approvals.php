@@ -3,6 +3,7 @@
 namespace App\Modules\Staff\Filament\Pages;
 
 use App\Modules\Shared\Approvals\ChangeWords;
+use App\Modules\Shared\Approvals\GuardedChange;
 use App\Modules\Shared\Approvals\TwoPersonChanges;
 use App\Modules\Shared\Capabilities\NeedsCapability;
 use App\Modules\Shared\Filament\ConsoleRail;
@@ -140,6 +141,14 @@ final class Approvals extends Page
         $who = app(CapabilityRegistry::class)->whoCan(app(TwoPersonChanges::class)->of($approval->kind)->capability());
 
         return "Off because you asked for this change, so somebody else must decide it. It can be decided by {$who}.";
+    }
+
+    /** Why this person, who can decide the request, cannot approve it yet; null when they can. */
+    public function notYetBecause(Approval $approval): ?string
+    {
+        $change = app(TwoPersonChanges::class)->of($approval->kind);
+
+        return $change instanceof GuardedChange ? $change->notYet($this->member(), $approval->changeId) : null;
     }
 
     private function member(): StaffMember

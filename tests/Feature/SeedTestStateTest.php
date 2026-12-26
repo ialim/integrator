@@ -1,8 +1,11 @@
 <?php
 
 use App\Console\Commands\SeedTestState;
+use App\Modules\Catalogue\Contracts\FileScanner;
+use App\Modules\Catalogue\Fakes\FakeFileScanner;
 use App\Modules\Catalogue\Queries\ProductRanges;
 use App\Modules\Catalogue\Queries\Products;
+use App\Modules\Catalogue\Queries\SupplierBankAccounts;
 use App\Modules\Catalogue\Queries\SupplierPapers;
 use App\Modules\Catalogue\Queries\Suppliers;
 use App\Modules\Pricing\Approvals\PlatformRateChange;
@@ -114,7 +117,7 @@ it('seeds three Suppliers through Actions: approved, approved with a reason, and
 
     expect(array_keys($byName))->toBe([SuppliersScenario::WITH_GAPS, SuppliersScenario::APPROVED, SuppliersScenario::APPROVED_WITH_REASON])
         ->and($byName[SuppliersScenario::APPROVED]->isApproved)->toBeTrue()
-        ->and($byName[SuppliersScenario::APPROVED]->progressWords())->toBe('8 of 8 clear')
+        ->and($byName[SuppliersScenario::APPROVED]->progressWords())->toBe('9 of 9 clear')
         ->and($byName[SuppliersScenario::APPROVED]->approvedWithReason())->toBeFalse()
         ->and(array_map(fn ($paper) => "{$paper->label} {$paper->version}", app(SupplierPapers::class)->onFile($byName[SuppliersScenario::APPROVED]->id)))->toBe([
             'Signed supplier agreement 2', 'Signed supplier agreement 1', 'CAC certificate 1', 'TIN certificate 1', 'Authorised-distributor letter: Northgate 1',
@@ -200,4 +203,48 @@ it('seeds a rate change waiting for a second person, asked by Finance', function
     $this->artisan('app:seed-test-state', ['scenarios' => ['rate-request']])->assertSuccessful();
     expect($waiting()?->id)->toBe($request?->id);
     app(Clock::class)->reset();
+});
+
+it('seeds bank details in force for one Supplier and waiting for Finance for another', function () {
+    FakeS3::install();
+    $words = function (): array {
+        $all = [];
+
+        foreach (app(Suppliers::class)->list() as $supplier) {
+            $all[$supplier->legalName] = app(SupplierBankAccounts::class)->standing($supplier->id)->words();
+        }
+
+        return $all;
+    };
+    $this->artisan('app:seed-test-state', ['scenarios' => ['first-admin', 'active-finance', 'suppliers', 'supplier-bank-details']])->assertSuccessful();
+
+    expect($words())->toBe([
+        SuppliersScenario::WITH_GAPS => 'Bank details waiting for Finance',
+        SuppliersScenario::APPROVED => 'Bank details on file',
+        SuppliersScenario::APPROVED_WITH_REASON => 'No bank details on file',
+    ]);
+
+    // Seeding again adds nothing.
+    $this->artisan('app:seed-test-state', ['scenarios' => ['supplier-bank-details']])->assertSuccessful();
+    expect($words())->toHaveCount(3);
+});
+
+it('seeds the Suppliers without a bank-details key, saying why the checklist was not met', function () {
+    FakeS3::install();
+    config(['services.supplier_bank_details.key' => null]);
+    $this->artisan('app:seed-test-state', ['scenarios' => ['first-admin', 'suppliers', 'supplier-bank-details']])->assertSuccessful();
+    $approved = array_values(array_filter(app(Suppliers::class)->list(), fn ($supplier) => $supplier->legalName === SuppliersScenario::APPROVED))[0];
+
+    expect($approved->approvalReason)->toBe(SuppliersScenario::NO_KEY_REASON);
+});
+
+it('approves the Supplier with an honest reason where its papers are uploaded but refused', function () {
+    FakeS3::install();
+    $scanner = app(FileScanner::class);
+    assert($scanner instanceof FakeFileScanner);
+    $scanner->findInNext(5);
+    $this->artisan('app:seed-test-state', ['scenarios' => ['first-admin', 'suppliers']])->assertSuccessful();
+    $approved = array_values(array_filter(app(Suppliers::class)->list(), fn ($supplier) => $supplier->legalName === SuppliersScenario::APPROVED))[0];
+
+    expect($approved->approvalReason)->toBe(SuppliersScenario::PAPERS_REFUSED_REASON);
 });

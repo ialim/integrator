@@ -3,7 +3,8 @@
     first, the latest that ended, and one opened beside them. For whoever
     asked, Approve and Decline are dashed and off, with the reason beside
     them, focusable and read with each (UX-DR29). Opening a request, and
-    every decision, moves focus to its heading.
+    every decision, moves focus to its heading. A kind can keep Approve off
+    until the person has done something first; Decline then stays on.
 --}}
 <x-filament-panels::page>
     <x-shared::focus-listener />
@@ -78,6 +79,10 @@
                     @endif
                 </dl>
 
+                @if ($words->link !== null)
+                    <p><a class="console-link" href="{{ $words->link['url'] }}" data-change-link>{{ $words->link['label'] }}</a></p>
+                @endif
+
                 @if ($approval->isWaiting())
                     <h3 class="console-queue-subheading">What approving it does</h3>
                     <ul class="console-dialog-list">
@@ -98,10 +103,18 @@
                     </div>
                     <p id="approval-off-why" class="console-off-reason" tabindex="0">{{ $this->offBecause($approval) }}</p>
                 @elseif ($approval->isWaiting())
+                    @php($notYet = $this->notYetBecause($approval))
                     <div class="console-row-actions console-approve-actions">
-                        {{ ($this->approveAction)(['approval' => $approval->id]) }}
+                        @if ($notYet === null)
+                            {{ ($this->approveAction)(['approval' => $approval->id]) }}
+                        @else
+                            <button type="button" class="console-button-off" aria-disabled="true" aria-describedby="approval-not-yet-why" data-not-yet>Approve the change…</button>
+                        @endif
                         {{ ($this->declineAction)(['approval' => $approval->id]) }}
                     </div>
+                    @if ($notYet !== null)
+                        <p id="approval-not-yet-why" class="console-off-reason" tabindex="0">{{ $notYet }}</p>
+                    @endif
                 @endif
             </section>
         @elseif ($opened !== '')

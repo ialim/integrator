@@ -33,7 +33,9 @@ age-keygen -o integrator-backup.key
 - The **public** key (`age1...`) goes into GitHub as `BACKUP_AGE_RECIPIENT`.
 - The **private** key file is kept **offline** by the founder: on two encrypted USB drives in separate
   places, or in a password manager the founder alone controls. It is never stored with the backups, in
-  Laravel Cloud, in GitHub or in the repository. Store the production `APP_KEY` beside it.
+  Laravel Cloud, in GitHub or in the repository. Store the production `APP_KEY` and
+  `SUPPLIER_BANK_DETAILS_KEY` beside it. The copies hold Suppliers' bank details still sealed under that
+  second key, so a restore without it cannot read them.
 - If the private key is lost, every existing copy is unreadable: make a new pair, replace
   `BACKUP_AGE_RECIPIENT` at once, and treat older copies as gone.
 
@@ -41,7 +43,8 @@ age-keygen -o integrator-backup.key
 
 You need:
 
-- the private key file and the production `APP_KEY`, from offline storage;
+- the private key file, the production `APP_KEY` and the production `SUPPLIER_BANK_DETAILS_KEY`, from
+  offline storage;
 - the offsite bucket's endpoint, bucket name and a key that can read it;
 - access to Laravel Cloud for the `production` environment;
 - a computer with Docker and this repository (`docker compose build app` gives an image with `pg_restore`
@@ -138,6 +141,8 @@ Write down the time you decide to restore. **The 4-hour clock starts then.**
    [decision 0001](../decisions/0001-audit-trail-least-privilege-fallback.md)).
    Then, once the app is up, open the console's **Audit trail** page and run **Check the chain**: it should
    say the chain is intact.
+   Check the bank-details key too: `php artisan suppliers:check-bank-details` must say that every stored
+   Supplier bank details open. It prints counts only, never a detail.
 8. **Restart the copies.** Change the GitHub secret `BACKUP_DATABASE_URL` to the new database, run
    **Offsite backup** by hand once, and check the heartbeat monitor is green.
 9. **Record** the elapsed time the script printed (it counts from its own start; add the time from your
@@ -168,8 +173,22 @@ restores into a **throwaway** environment and never touches production or stagin
    happened before the copy. Then check the audit chain:
    `DB_URL=<the throwaway database URL> php artisan tinker --execute='var_dump(app(App\Modules\Shared\Queries\AuditChain::class)->check());'`
    must show `intact` true, with `lastSealedSequence` matching the last sealing run logged before the copy.
-5. Delete the throwaway database and environment, and the local copy of the key if you made one.
-6. Add a row to the drill log below and commit it.
+5. Prove the escrowed bank-details key. In an editor, add a line `SUPPLIER_BANK_DETAILS_KEY=...` to
+   `~/restore.env` with the key **from offline storage**, not the one in Laravel Cloud. Never type it in a
+   command: the shell's history would keep it. Then run, from the repository folder (for a local drill add
+   `--network integrator_default`):
+
+   ```sh
+   docker run --rm --env-file ~/restore.env \
+     -v "$PWD:/var/www/html" -w /var/www/html \
+     integrator-php:8.4 sh -c 'DB_URL="$RESTORE_DATABASE_URL" php artisan suppliers:check-bank-details'
+   ```
+
+   It must say that all of the stored details open, such as "12 of 12". It prints none of them. "No
+   Supplier bank details are stored" means the key was not tested: note that in the log.
+6. Delete the throwaway database and environment, `~/restore.env`, which holds the bank-details key, and
+   any other local copies of the keys.
+7. Add a row to the drill log below and commit it.
 
 Later epics extend the drill: the NIN master and HMAC keys from their second secret store (AD-16). The
 audit trigger is part of it from Story 1.6; there are no database roles to restore (decision 0001).

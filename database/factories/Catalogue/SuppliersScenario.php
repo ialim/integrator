@@ -23,6 +23,9 @@ use Database\Factories\Staff\FirstAdminFactory;
  * With object storage configured and answering, the approved Supplier has its
  * papers on file: two versions of its agreement, its CAC and TIN certificates
  * and a distributor letter. Without it, it is approved with a reason.
+ *
+ * With a bank-details key, its bank details are in force too: the Admin asked
+ * and the active Finance member, created when there is none, agreed.
  */
 final class SuppliersScenario
 {
@@ -36,6 +39,10 @@ final class SuppliersScenario
 
     public const NO_STORAGE_REASON = 'Its papers could not be uploaded here: this environment has no object storage.';
 
+    public const NO_KEY_REASON = 'Its bank details could not be kept here: this environment has no bank-details key.';
+
+    public const PAPERS_REFUSED_REASON = 'Its papers were uploaded here, but not every one passed the check.';
+
     public function __invoke(): void
     {
         ActionFactory::assertAvailable();
@@ -46,10 +53,18 @@ final class SuppliersScenario
         if (! in_array(self::APPROVED, $existing, true)) {
             $supplier = SupplierFactory::new()->create(['actor' => $admin]);
 
-            if ($this->filePapers($admin, $supplier->id)) {
+            $hasBankDetails = $this->agreeBankDetails($admin, $supplier->id);
+
+            $hasUploadedPapers = $this->filePapers($admin, $supplier->id);
+
+            if (app(Suppliers::class)->find($supplier->id)?->isClear() === true) {
                 app(ApproveSupplier::class)->handle($admin, $supplier->id);
             } else {
-                app(ApproveSupplierWithReason::class)->handle($admin, $supplier->id, self::NO_STORAGE_REASON);
+                app(ApproveSupplierWithReason::class)->handle($admin, $supplier->id, match (true) {
+                    ! $hasUploadedPapers => self::NO_STORAGE_REASON,
+                    ! $hasBankDetails => self::NO_KEY_REASON,
+                    default => self::PAPERS_REFUSED_REASON,
+                });
             }
         }
 
@@ -73,7 +88,19 @@ final class SuppliersScenario
         }
     }
 
-    /** Whether the papers approval needs are on file; false where storage is not configured or does not answer. */
+    /** Whether its bank details are in force; false where there is no bank-details key. */
+    private function agreeBankDetails(StaffMember $admin, string $supplierId): bool
+    {
+        if (blank(config('services.supplier_bank_details.key'))) {
+            return false;
+        }
+
+        SupplierBankDetailsOnFile::required($admin, $supplierId);
+
+        return true;
+    }
+
+    /** Whether the papers approval needs were uploaded, accepted or not; false where storage is not configured or does not answer. */
     private function filePapers(StaffMember $admin, string $supplierId): bool
     {
         if (blank(config('filesystems.disks.s3.bucket'))) {
@@ -88,6 +115,6 @@ final class SuppliersScenario
             return false;
         }
 
-        return app(Suppliers::class)->find($supplierId)?->isClear() === true;
+        return true;
     }
 }

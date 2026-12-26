@@ -21,10 +21,11 @@ final class AuditHistory
     /**
      * @param  list<array{0: string, 1: string}>  $subjects  [subject type, subject id] pairs
      * @param  string  $nothingYet  the sentence shown when nothing is recorded, "Nothing has been recorded for this account yet."
+     * @param  list<string>  $without  actions left out, for a reader who may not see them
      */
-    public function view(array $subjects, string $nothingYet): View
+    public function view(array $subjects, string $nothingYet, array $without = []): View
     {
-        $entries = $this->trail->historyOfEach($subjects, self::LIMIT + 1);
+        $entries = $this->trail->historyOfEach($subjects, self::LIMIT + 1, $without);
         $shown = array_slice($entries, 0, self::LIMIT);
 
         return view('shared::audit-history', [

@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use Database\Factories\Catalogue\ProductRangesScenario;
 use Database\Factories\Catalogue\ProductsScenario;
+use Database\Factories\Catalogue\SupplierBankDetailsScenario;
 use Database\Factories\Catalogue\SuppliersScenario;
 use Database\Factories\Pricing\PlatformRateRequestScenario;
 use Database\Factories\Pricing\PlatformRateScenario;
@@ -35,6 +36,7 @@ final class TestStateScenarios
             'products' => ProductsScenario::class,
             'platform-rate' => PlatformRateScenario::class,
             'rate-request' => PlatformRateRequestScenario::class,
+            'supplier-bank-details' => SupplierBankDetailsScenario::class,
         ];
     }
 }

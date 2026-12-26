@@ -11,6 +11,7 @@ use App\Modules\Staff\Queries\Approval;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use SensitiveParameter;
 
 /**
  * A second person declines a change of any kind, with a reason that goes to
@@ -24,11 +25,12 @@ final class DeclineApproval extends ApprovalAction
 
     /**
      * @throws NoReasonToDecline
+     * @throws NoteRefused when the reason holds words this kind does not allow to be kept
      * @throws TransitionRefused when it is already closed, has lapsed, or is $actor's own
      * @throws AuthorizationException when $actor may not decide this kind
      * @throws ModelNotFoundException when no such request exists
      */
-    public function handle(Model $actor, string $approvalId, string $reason): Approval
+    public function handle(Model $actor, string $approvalId, #[SensitiveParameter] string $reason): Approval
     {
         return $this->transaction(function () use ($actor, $approvalId, $reason): Approval {
             $current = $this->lockActor($actor);

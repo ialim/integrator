@@ -6,6 +6,7 @@ use App\Modules\Catalogue\Locks\LockOnboardingSetting;
 use App\Modules\Catalogue\Models\Supplier;
 use App\Modules\Catalogue\Papers\PaperDates;
 use App\Modules\Catalogue\Queries\ChecklistItemState;
+use App\Modules\Catalogue\Queries\SupplierBankAccounts;
 use App\Modules\Catalogue\Queries\SupplierChecklist;
 use App\Modules\Catalogue\Queries\SupplierPapers;
 use App\Modules\Catalogue\StatusTables\SupplierStatus;
@@ -23,7 +24,7 @@ use Illuminate\Database\Eloquent\Model;
  */
 abstract class SupplierApprovalAction extends SupplierAction
 {
-    public function __construct(private readonly Clock $clock) {}
+    public function __construct(private readonly Clock $clock, private readonly SupplierBankAccounts $bank) {}
 
     /**
      * Locks what an approval reads, and returns the actor, the Supplier and
@@ -46,6 +47,7 @@ abstract class SupplierApprovalAction extends SupplierAction
             $supplier,
             SupplierChecklist::items(),
             SupplierPapers::currentOf([$supplier->id])[$supplier->id] ?? [],
+            $this->bank->standing($supplier->id),
             PaperDates::current($this->clock),
         )];
     }

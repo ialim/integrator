@@ -47,6 +47,11 @@ curl http://localhost:8000/api/v1/health
 # {"status":"ok","server_time":"2026-10-25T09:00:00Z"}
 ```
 
+Suppliers' bank details are sealed under their own key, never `APP_KEY`. Without one the console works, but
+saving and showing bank details is refused. For a local key, run
+`docker compose run --rm app php artisan key:generate --show` and put what it prints in `.env` as
+`SUPPLIER_BANK_DETAILS_KEY`. Never commit a key.
+
 ## Commands
 
 PHP commands run as `docker compose run --rm app <command>`.
@@ -58,6 +63,7 @@ PHP commands run as `docker compose run --rm app <command>`.
 | Code style | `vendor/bin/pint --test` (fix with `vendor/bin/pint`) |
 | Static analysis | `vendor/bin/phpstan analyse` |
 | Create test state through Actions (local and testing only) | `php artisan app:seed-test-state` |
+| Count the stored bank details the key opens, printing none | `php artisan suppliers:check-bank-details` |
 | App lint (ESLint and Prettier) | `npm run lint` |
 | App type check | `npm run typecheck` |
 | App tests | `npm test` |

@@ -27,6 +27,7 @@ it('creates the framework tables and each module\'s own tables when migrated', f
         'range_markups', // Pricing
         'sessions',
         'staff_members', 'staff_sessions', // Staff
+        'supplier_bank_approvals', 'supplier_bank_details', 'supplier_bank_showings',
         'supplier_costs', 'supplier_papers', 'suppliers', // Catalogue
         'uploads', // Shared
     ]);

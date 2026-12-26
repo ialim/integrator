@@ -14,6 +14,7 @@ final class ChangeWords
      * @param  string  $why  why two people are needed, in sentences
      * @param  list<string>  $effects  what approving it does, a sentence each
      * @param  array<string, string>  $facts  label => value: "Source" => "Our bank"
+     * @param  array{url: string, label: string}|null  $link  the record the change is about, for a person who needs to open it first
      */
     public function __construct(
         public readonly string $name,
@@ -22,5 +23,6 @@ final class ChangeWords
         public readonly string $why,
         public readonly array $effects,
         public readonly array $facts,
+        public readonly ?array $link = null,
     ) {}
 }

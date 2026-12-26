@@ -11,6 +11,11 @@ use Tests\Support\DatabaseGuard;
 
 require __DIR__.'/../vendor/autoload.php';
 
+// A throwaway bank-details key for this run, set before any .env is read: no key is kept in the repository.
+$bankDetailsKey = 'base64:'.base64_encode(random_bytes(32));
+putenv("SUPPLIER_BANK_DETAILS_KEY={$bankDetailsKey}");
+$_ENV['SUPPLIER_BANK_DETAILS_KEY'] = $_SERVER['SUPPLIER_BANK_DETAILS_KEY'] = $bankDetailsKey;
+
 $app = require __DIR__.'/../bootstrap/app.php';
 $app->bootstrapWith([LoadEnvironmentVariables::class, LoadConfiguration::class]);
 
@@ -24,4 +29,4 @@ if ($refusal !== null) {
     exit(1);
 }
 
-unset($app, $config, $connection, $refusal);
+unset($bankDetailsKey, $app, $config, $connection, $refusal);

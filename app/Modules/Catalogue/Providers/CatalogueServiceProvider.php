@@ -2,7 +2,9 @@
 
 namespace App\Modules\Catalogue\Providers;
 
+use App\Modules\Catalogue\Approvals\SupplierBankDetailsChange;
 use App\Modules\Catalogue\Capabilities\CatalogueCapabilities;
+use App\Modules\Catalogue\Console\CheckBankDetailsCommand;
 use App\Modules\Catalogue\Contracts\FileScanner;
 use App\Modules\Catalogue\Fakes\FakeFileScanner;
 use App\Modules\Catalogue\Filament\ProductPage;
@@ -14,7 +16,9 @@ use App\Modules\Catalogue\Http\ProductPhotosController;
 use App\Modules\Catalogue\Http\SupplierPapersController;
 use App\Modules\Catalogue\Images\ProductPhotoUploads;
 use App\Modules\Catalogue\Models\Supplier;
+use App\Modules\Catalogue\Models\SupplierBankDetails;
 use App\Modules\Catalogue\Papers\SupplierPaperUploads;
+use App\Modules\Shared\Approvals\TwoPersonChanges;
 use App\Modules\Shared\Audit\PersonalFields;
 use App\Modules\Shared\Capabilities\CapabilityDeclarations;
 use App\Modules\Shared\Filament\ConsoleRail;
@@ -34,6 +38,11 @@ final class CatalogueServiceProvider extends ServiceProvider
         // A Supplier's contact names, phones and emails are audited only as "changed" (AD-21).
         $this->callAfterResolving(PersonalFields::class, function (PersonalFields $fields): void {
             $fields->declare((new Supplier)->getTable(), Supplier::PERSONAL_FIELDS);
+            $fields->declare((new SupplierBankDetails)->getTable(), SupplierBankDetails::PERSONAL_FIELDS);
+        });
+
+        $this->callAfterResolving(TwoPersonChanges::class, function (TwoPersonChanges $changes): void {
+            $changes->declare(SupplierBankDetailsChange::KIND, SupplierBankDetailsChange::class);
         });
 
         // The Products and Suppliers pages join the staff console only; Filament appends them to Staff's own pages.
@@ -80,5 +89,9 @@ final class CatalogueServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->loadViewsFrom(__DIR__.'/../Filament/views', 'catalogue');
+
+        if ($this->app->runningInConsole()) {
+            $this->commands([CheckBankDetailsCommand::class]);
+        }
     }
 }

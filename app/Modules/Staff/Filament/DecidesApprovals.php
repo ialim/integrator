@@ -7,6 +7,7 @@ use App\Modules\Shared\Approvals\TwoPersonChanges;
 use App\Modules\Shared\StatusTables\TransitionRefused;
 use App\Modules\Staff\Actions\DeclineApproval;
 use App\Modules\Staff\Actions\NoReasonToDecline;
+use App\Modules\Staff\Actions\NoteRefused;
 use App\Modules\Staff\Actions\WithdrawApproval;
 use App\Modules\Staff\Filament\Pages\Approvals;
 use App\Modules\Staff\Queries\Approval;
@@ -49,6 +50,7 @@ trait DecidesApprovals
             })
             ->modalWidth(Width::Large)
             ->schema([
+                View::make('staff::approval-refusals'),
                 Textarea::make('note')
                     ->id('approval-note')
                     ->label('Your note (optional)')
@@ -60,7 +62,11 @@ trait DecidesApprovals
             ->modalCancelActionLabel('Go back')
             ->action(function (array $data, array $arguments): void {
                 $this->decided($arguments, function (Approval $approval) use ($data): string {
-                    return app(TwoPersonChanges::class)->of($approval->kind)->approve($this->member(), $approval->id, self::typed($data, 'note'));
+                    try {
+                        return app(TwoPersonChanges::class)->of($approval->kind)->approve($this->member(), $approval->id, self::typed($data, 'note'));
+                    } catch (NoteRefused $e) {
+                        $this->refuseField('note', $e->getMessage());
+                    }
                 });
             });
     }
@@ -97,10 +103,8 @@ trait DecidesApprovals
                 $this->decided($arguments, function (Approval $approval) use ($data): string {
                     try {
                         app(DeclineApproval::class)->handle($this->member(), $approval->id, self::typed($data, 'reason'));
-                    } catch (NoReasonToDecline $e) {
-                        $this->failedSaves++;
-
-                        throw ValidationException::withMessages(['mountedActions.0.data.reason' => $e->getMessage()]);
+                    } catch (NoReasonToDecline|NoteRefused $e) {
+                        $this->refuseField('reason', $e->getMessage());
                     }
 
                     return "Declined. {$approval->requestedByName} is shown your reason.";
@@ -135,15 +139,31 @@ trait DecidesApprovals
     }
 
     /**
-     * What the decline dialog's list of refusals shows.
+     * What a dialog's list of refusals shows: its one field's.
      *
      * @return list<array{target: string, message: string}>
      */
     public function dialogRefusals(): array
     {
-        $message = $this->getErrorBag()->first('mountedActions.0.data.reason');
+        $refusals = [];
 
-        return $message === '' ? [] : [['target' => 'approval-reason', 'message' => $message]];
+        foreach (['note', 'reason'] as $field) {
+            $message = $this->getErrorBag()->first("mountedActions.0.data.{$field}");
+
+            if ($message !== '') {
+                $refusals[] = ['target' => "approval-{$field}", 'message' => $message];
+            }
+        }
+
+        return $refusals;
+    }
+
+    /** Shows a refusal beside its field, and at the dialog's top. */
+    private function refuseField(string $field, string $message): never
+    {
+        $this->failedSaves++;
+
+        throw ValidationException::withMessages(["mountedActions.0.data.{$field}" => $message]);
     }
 
     /**

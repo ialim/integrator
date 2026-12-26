@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Shared\Capabilities\CapabilityDeclarations;
 use App\Modules\Shared\Capabilities\CapabilityGroup;
 use App\Modules\Shared\Contracts\Clock;
 use App\Modules\Shared\Queries\AuditTrail;
@@ -85,6 +86,21 @@ it('allows each role only its own capabilities, and Support duties only while th
     app(SetSupportDuties::class)->handle($admin, $operations->id, false);
 
     expect($matrix($operations))->toBe([true, false, false, false]);
+});
+
+it('leaves Admin out of a capability declared without it, and names who can, or what to ask for when nobody can', function () {
+    app(CapabilityDeclarations::class)->declareWithoutAdmin('test.agree', 'Agreeing to a test', CapabilityGroup::Finance);
+    $admin = StaffConsole::admin();
+
+    expect(capabilityRegistry()->groupsHolding('test.agree'))->toBe([CapabilityGroup::Finance])
+        ->and(capabilityRegistry()->allows($admin, 'test.agree'))->toBeFalse()
+        ->and(fn () => capabilityRegistry()->authorize($admin, 'test.agree'))->toThrow(CapabilityRefused::class, 'ask an Admin to add someone who can.');
+
+    $finance = StaffConsole::active($admin, StaffRole::Finance, 'Bola Finance');
+
+    expect(capabilityRegistry()->allows($finance, 'test.agree'))->toBeTrue()
+        ->and(fn () => capabilityRegistry()->authorize($admin, 'test.agree'))->toThrow(CapabilityRefused::class, 'Ask Bola Finance.')
+        ->and(fn () => app(CapabilityDeclarations::class)->declareWithoutAdmin('test.other', 'Another', CapabilityGroup::Admin))->toThrow(LogicException::class, 'leaves Admin out');
 });
 
 it('refuses an unknown capability rather than quietly allowing it', function () {

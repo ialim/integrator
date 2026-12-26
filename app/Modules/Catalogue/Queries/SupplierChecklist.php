@@ -13,7 +13,7 @@ use LogicException;
 /**
  * Reads a Supplier against the onboarding checklist (FR-81): each item
  * Clear or Needs action, in words. The items are rows, so later stories add
- * their own keys here (bank details in 2.9); nothing assumes how many there
+ * their own keys here; nothing assumes how many there
  * are.
  *
  * - Business details are Clear when the legal name, CAC RC number, TIN,
@@ -24,6 +24,8 @@ use LogicException;
  *   window in days.
  * - A document is Clear while a current version of its type has not passed
  *   its expiry day (Story 2.6); one of several is enough.
+ * - Bank details are Clear while Finance has agreed to some (Story 2.9). A
+ *   change that waits does not hold back the ones in force.
  */
 final class SupplierChecklist
 {
@@ -39,6 +41,7 @@ final class SupplierChecklist
         OnboardingChecklistItem::TIN_CERTIFICATE => 'TIN certificate',
         OnboardingChecklistItem::SON_NCC_CERTIFICATE => 'SON or NCC certificate',
         OnboardingChecklistItem::DISTRIBUTOR_LETTER => 'Authorised-distributor letter',
+        OnboardingChecklistItem::BANK_DETAILS => 'Bank details',
     ];
 
     private const BUSINESS = [
@@ -77,12 +80,13 @@ final class SupplierChecklist
     /**
      * @param  list<OnboardingChecklistItem>  $items
      * @param  list<SupplierPaper>  $papers  the Supplier's current papers
+     * @param  BankDetailsStanding  $bank  how its bank details stand
      * @param  string  $today  the Lagos day, "2026-12-26"
      * @return list<ChecklistItemState>
      */
-    public static function evaluate(Supplier $supplier, array $items, array $papers, string $today): array
+    public static function evaluate(Supplier $supplier, array $items, array $papers, BankDetailsStanding $bank, string $today): array
     {
-        return array_map(fn (OnboardingChecklistItem $item): ChecklistItemState => self::state($supplier, $item, $papers, $today), $items);
+        return array_map(fn (OnboardingChecklistItem $item): ChecklistItemState => self::state($supplier, $item, $papers, $bank, $today), $items);
     }
 
     /**
@@ -104,7 +108,7 @@ final class SupplierChecklist
     /**
      * @param  list<SupplierPaper>  $papers
      */
-    private static function state(Supplier $supplier, OnboardingChecklistItem $item, array $papers, string $today): ChecklistItemState
+    private static function state(Supplier $supplier, OnboardingChecklistItem $item, array $papers, BankDetailsStanding $bank, string $today): ChecklistItemState
     {
         [$clear, $detail] = match ($item->key) {
             OnboardingChecklistItem::BUSINESS_DETAILS => self::allStated($supplier, self::BUSINESS),
@@ -117,10 +121,23 @@ final class SupplierChecklist
             OnboardingChecklistItem::TIN_CERTIFICATE,
             OnboardingChecklistItem::SON_NCC_CERTIFICATE,
             OnboardingChecklistItem::DISTRIBUTOR_LETTER => self::document($papers, $item->key, $today),
+            OnboardingChecklistItem::BANK_DETAILS => self::bankDetails($bank),
             default => throw new LogicException("The onboarding checklist has no rule for [{$item->key}]."),
         };
 
         return new ChecklistItemState($item->key, self::label($item->key), $item->required, $clear, $detail);
+    }
+
+    /**
+     * @return array{0: bool, 1: string}
+     */
+    private static function bankDetails(BankDetailsStanding $bank): array
+    {
+        return match (true) {
+            $bank->inForce => [true, 'Clear'],
+            $bank->isWaiting => [false, 'Needs action: waiting for Finance'],
+            default => [false, 'Needs action: not on file'],
+        };
     }
 
     /**

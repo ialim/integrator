@@ -45,6 +45,17 @@ final class PendingApprovals
         return $this->read($this->waiting(PendingApproval::query())->where('kind', $kind)->where('about_id', $aboutId))[0] ?? null;
     }
 
+    /**
+     * Which of these records a change of $kind waits about.
+     *
+     * @param  list<string>  $aboutIds
+     * @return list<string>
+     */
+    public function waitingAmong(string $kind, array $aboutIds): array
+    {
+        return array_values(array_map(strval(...), $this->waiting(PendingApproval::query())->where('kind', $kind)->whereIn('about_id', $aboutIds)->pluck('about_id')->all()));
+    }
+
     /** The last change of $kind about a record that $requesterId asked for. */
     public function lastAskedBy(string $requesterId, string $kind, string $aboutId): ?Approval
     {

@@ -59,9 +59,10 @@ final class AuditTrail
      * and its Platform Markup), newest first, interleaved by sequence.
      *
      * @param  list<array{0: string, 1: string}>  $subjects  [subject type, subject id] pairs
+     * @param  list<string>  $without  actions left out, for a reader who may not see them
      * @return list<AuditEntry>
      */
-    public function historyOfEach(array $subjects, int $limit = 200): array
+    public function historyOfEach(array $subjects, int $limit = 200, array $without = []): array
     {
         if ($subjects === []) {
             return [];
@@ -73,6 +74,7 @@ final class AuditTrail
                     $query->orWhere(fn ($subject) => $subject->where('subject_type', $type)->where('subject_id', $id));
                 }
             })
+            ->when($without !== [], fn ($query) => $query->whereNotIn('action', $without))
             ->orderByDesc('sequence')
             ->limit($limit)
             ->get()

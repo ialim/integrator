@@ -30,3 +30,12 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-2-8-a-rate-change-above-3-needs-a-second-person.md`
   summary: Show how many open Carts, Projects and Orders outside their Price Lock a waiting rate change touches, as each of them arrives.
   evidence: Story 2.8's criteria ask for the counts, but the epics that build Carts, Projects and Orders come later. The owner chose on 26 December 2026 to leave them out until then.
+- source_spec: `_bmad-output/implementation-artifacts/spec-2-9-supplier-bank-details-with-finance-s-agreement.md`
+  summary: Supplier bank details have no key rotation, so a lost key or one unreadable record stops new details for every Supplier.
+  evidence: `RequestSupplierBankDetails::mustHaveTheKey()` opens the newest stored row of any Supplier and refuses when it cannot; rows cannot be edited. Needs a way to re-seal or set records aside, audited.
+- source_spec: `_bmad-output/implementation-artifacts/spec-2-9-supplier-bank-details-with-finance-s-agreement.md`
+  summary: Finance is not warned when a Supplier's new account is already in force for another Supplier.
+  evidence: The keyed hash covers all details and nothing compares it across Suppliers. A shared account is a known sign of a redirected payment.
+- source_spec: `_bmad-output/implementation-artifacts/spec-2-9-supplier-bank-details-with-finance-s-agreement.md`
+  summary: An Admin who controls a Finance staff account can ask for and approve the same two-person change.
+  evidence: Admins invite staff and change roles; approvals compare two account ids and the approver's role now. It affects Platform Rate changes and Supplier bank details. A fix could refuse or show an approver whose account the requester recently made or changed.
