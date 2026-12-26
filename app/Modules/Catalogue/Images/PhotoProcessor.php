@@ -28,6 +28,9 @@ final class PhotoProcessor
 
     private const QUALITY = 82;
 
+    /** Of a paper kept as a JPEG: its small print stays readable. */
+    private const FULL_SIZE_QUALITY = 92;
+
     /** A flat colour is never quite flat once a camera or a JPEG has had it: levels out of 255. */
     private const FLAT_WITHIN = 2;
 
@@ -53,11 +56,11 @@ final class PhotoProcessor
     public function __construct(private readonly array $limits = []) {}
 
     /**
-     * Decodes the whole photo at $path.
+     * Decodes the whole photo at $path; with $fullSize, never at half size.
      *
      * @throws PhotoRefused when it is damaged
      */
-    public function decode(PhotoType $type, PhotoHeader $header, string $path): Imagick
+    public function decode(PhotoType $type, PhotoHeader $header, string $path, bool $fullSize = false): Imagick
     {
         foreach (array_replace(self::LIMITS, $this->limits) as $resource => $limit) {
             Imagick::setResourceLimit($resource, $limit);
@@ -69,7 +72,7 @@ final class PhotoProcessor
 
         $photo = new Imagick;
 
-        if ($type === PhotoType::Jpeg && $header->width * $header->height > self::DRAW_SMALLER_ABOVE) {
+        if (! $fullSize && $type === PhotoType::Jpeg && $header->width * $header->height > self::DRAW_SMALLER_ABOVE) {
             // Every byte is still read; the decoder only draws it at half size, so a big photo needs less
             // memory. Never given for a smaller photo: the decoder would draw that one larger.
             $photo->setOption('jpeg:size', intdiv($header->width, 2).'x'.intdiv($header->height, 2));
@@ -155,17 +158,7 @@ final class PhotoProcessor
      */
     public function derivatives(PhotoType $type, Imagick $photo): array
     {
-        $upright = clone $photo;
-
-        // A HEIC is turned by its own transform, as it is decoded; its EXIF orientation says the same again.
-        if ($type !== PhotoType::Heic) {
-            $upright->autoOrient();
-        }
-
-        $upright->setImageOrientation(Imagick::ORIENTATION_TOPLEFT);
-        $upright->setImagePage(0, 0, 0, 0);
-
-        $upright->stripImage();
+        $upright = self::upright($type, $photo);
         $width = $upright->getImageWidth();
         $height = $upright->getImageHeight();
         $made = [];
@@ -188,6 +181,52 @@ final class PhotoProcessor
         $upright->clear();
 
         return $made;
+    }
+
+    /**
+     * The whole picture at full size, upright and with no metadata: a PNG
+     * stays a PNG, and anything else is a JPEG.
+     */
+    public function fullSize(PhotoType $type, Imagick $photo): string
+    {
+        $upright = self::upright($type, $photo);
+
+        if ($type === PhotoType::Png) {
+            $upright->setImageFormat('png');
+            $upright->setOption('png:exclude-chunks', 'date,time');
+        } else {
+            if ($upright->getImageAlphaChannel()) {
+                // A JPEG has no transparency: what shows through is the page.
+                $upright->setImageBackgroundColor('white');
+                $upright->setImageAlphaChannel(Imagick::ALPHACHANNEL_REMOVE);
+            }
+
+            $upright->setImageFormat('jpeg');
+            $upright->setImageCompression(Imagick::COMPRESSION_JPEG);
+            $upright->setImageCompressionQuality(self::FULL_SIZE_QUALITY);
+        }
+
+        $bytes = $upright->getImageBlob();
+        $upright->clear();
+
+        return $bytes;
+    }
+
+    /** A copy turned the right way up, without its metadata. */
+    private static function upright(PhotoType $type, Imagick $photo): Imagick
+    {
+        $upright = clone $photo;
+
+        // A HEIC is turned by its own transform, as it is decoded; its EXIF orientation says the same again.
+        if ($type !== PhotoType::Heic) {
+            $upright->autoOrient();
+        }
+
+        $upright->setImageOrientation(Imagick::ORIENTATION_TOPLEFT);
+        $upright->setImagePage(0, 0, 0, 0);
+        $upright->stripImage();
+
+        return $upright;
     }
 
     private static function isClear(Imagick $photo): bool

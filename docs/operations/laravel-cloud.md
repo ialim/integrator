@@ -82,13 +82,14 @@ Related: [alerts.md](alerts.md) (heartbeat and email), [restore-runbook.md](rest
 - [ ] Scheduler: **on** (it runs `php artisan schedule:run` every minute). The schedule sends any held
       founder alerts (`alerts:send-held`) and seals the audit trail every 5 minutes (`audit:seal`); later
       stories add their jobs to it. Every hour it removes uploads not completed within 24 hours, clears what
-      quarantine no longer needs, and queues unfinished photo checks again (`uploads:clean-up`).
+      quarantine no longer needs, and queues unfinished photo and Supplier paper checks again
+      (`uploads:clean-up`).
 
 ## 5. Object storage
 
 - [ ] Create a private **bucket** (Laravel Cloud object storage, Cloudflare R2) in the same region and
       attach it to `production` as the `s3` disk. Laravel Cloud fills in the `AWS_*` variables.
-- [ ] Add a **CORS rule**, so the console can send photos straight to the bucket with presigned addresses:
+- [ ] Add a **CORS rule**, so the console can send photos and Supplier papers straight to the bucket with presigned addresses:
 
   ```json
   [{ "AllowedOrigins": ["https://<production host>"], "AllowedMethods": ["PUT"], "AllowedHeaders": ["*"], "MaxAgeSeconds": 3600 }]
@@ -98,12 +99,19 @@ Related: [alerts.md](alerts.md) (heartbeat and email), [restore-runbook.md](rest
 - [ ] Set `AWS_PUBLIC_ENDPOINT` only if browsers reach the bucket at a different address from the app's
       `AWS_ENDPOINT`. It is the S3 API's address, not a public or custom domain of the bucket.
 - [ ] Add a lifecycle rule that aborts incomplete multipart uploads after 7 days, and one that deletes
-      objects under `quarantine/` after 7 days: a second net under `uploads:clean-up`. Never expire `media/`.
+      objects under `quarantine/` after 7 days: a second net under `uploads:clean-up`. Never expire `media/`
+      or `evidence/`: `evidence/` holds the Suppliers' papers, which are kept for good.
 - [ ] The bucket stays private: the app serves the promoted photos under `media/` itself, and nothing
-      under `quarantine/`.
+      under `quarantine/`. A Supplier's paper under `evidence/` opens only through an address the app signs
+      for 5 minutes, after checking who asks.
 - [ ] **Choose a scan provider before launch.** No malware scanner is chosen yet, so production fails every
-      scan closed: each photo ends as "We could not check this photo" and none is shown (see
+      scan closed: each photo ends as "We could not check this photo" and none is shown, and each Supplier paper ends as
+      "We could not check this paper" and none goes on file (see
       `deferred-work.md`). Leave `FILE_SCANNER` unset until an adapter for the provider is built.
+- [ ] **Expect every Supplier's checklist to need action after the deploy that adds papers**: the signed
+      agreement, CAC and TIN items read Needs action until those papers are uploaded. An approved Supplier
+      stays approved. Until a scan provider is chosen no paper goes on file, so an Admin can approve a new
+      Supplier only with a reason, or after making those three items optional in the onboarding settings.
 - [ ] Create a key for the backup runner: read-only on this bucket if Laravel Cloud offers one, otherwise
       the bucket's own key. Note its endpoint, bucket name, key id and secret for section 7
       (`SOURCE_S3_*`).

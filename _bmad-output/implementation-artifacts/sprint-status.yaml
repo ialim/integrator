@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 10-25-2026 12:00
-last_updated: 12-25-2026 22:45
+last_updated: 12-26-2026 13:10
 project: integrator
 project_key: NOKEY
 tracking_system: file-system
@@ -51,7 +51,7 @@ development_status:
   2-3-operations-creates-and-edits-a-product: review
   2-4-a-product-goes-live-and-leaves: review
   2-5-product-images: review
-  2-6-a-supplier-s-agreement-and-compliance-documents: backlog
+  2-6-a-supplier-s-agreement-and-compliance-documents: review
   2-7-finance-sets-and-reconfirms-the-platform-rate: backlog
   2-8-a-rate-change-above-3-needs-a-second-person: backlog
   2-9-supplier-bank-details-with-finance-s-agreement: backlog

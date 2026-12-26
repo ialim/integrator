@@ -8,14 +8,14 @@ use Database\Factories\ActionFactory;
 
 /**
  * A Supplier added through {@see AddSupplier}, Not approved, with every
- * detail stated so its checklist is clear; pass the acting staff member as
+ * detail stated and no papers on file; pass the acting staff member as
  * `actor`, and `details` to replace them. Test values only.
  *
  * @extends ActionFactory<SupplierRecord>
  */
 final class SupplierFactory extends ActionFactory
 {
-    /** Every detail stated: the checklist is 5 of 5 clear. Test values only. */
+    /** Every detail stated: only the three required papers are missing (see SupplierPapersOnFile). Test values only. */
     public const COMPLETE = [
         'legal_name' => 'Northgate Distribution Ltd',
         'trade_name' => 'Northgate',

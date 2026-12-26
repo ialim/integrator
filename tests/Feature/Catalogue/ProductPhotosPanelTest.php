@@ -2,7 +2,7 @@
 
 use App\Modules\Catalogue\Actions\AddProductImage;
 use App\Modules\Catalogue\Actions\AddSupplier;
-use App\Modules\Catalogue\Actions\ApproveSupplier;
+use App\Modules\Catalogue\Actions\ApproveSupplierWithReason;
 use App\Modules\Catalogue\Actions\CompleteProductImage;
 use App\Modules\Catalogue\Actions\CreateProduct;
 use App\Modules\Catalogue\Actions\CreateProductRange;
@@ -51,7 +51,7 @@ afterEach(fn () => app(Clock::class)->reset());
 function photosPanelLive(object $test): void
 {
     $supplier = app(AddSupplier::class)->handle($test->admin, SupplierFactory::COMPLETE)->id;
-    app(ApproveSupplier::class)->handle($test->admin, $supplier);
+    app(ApproveSupplierWithReason::class)->handle($test->admin, $supplier, 'Its papers are on their way');
     app(SetSupplierCost::class)->handle($test->operations, $test->product, $supplier, '55.00');
     app(SetFirstActiveSupplier::class)->handle($test->admin, $test->product, $supplier);
     app(MakeProductActive::class)->handle($test->operations, $test->product);

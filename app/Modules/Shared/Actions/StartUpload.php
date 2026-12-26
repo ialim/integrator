@@ -54,6 +54,6 @@ final class StartUpload extends Action
         $last = substr((string) strrchr('/'.str_replace('\\', '/', $name), '/'), 1);
         $line = trim((string) preg_replace('/[\p{C}\s]+/u', ' ', $last));
 
-        return $line === '' ? 'photo' : mb_substr($line, 0, self::NAME_MAX);
+        return $line === '' ? 'file' : mb_substr($line, 0, self::NAME_MAX);
     }
 }

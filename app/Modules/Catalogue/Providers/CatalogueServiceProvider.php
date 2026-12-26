@@ -11,8 +11,10 @@ use App\Modules\Catalogue\Filament\SupplierPage;
 use App\Modules\Catalogue\Filament\SuppliersPage;
 use App\Modules\Catalogue\Http\ProductMediaController;
 use App\Modules\Catalogue\Http\ProductPhotosController;
+use App\Modules\Catalogue\Http\SupplierPapersController;
 use App\Modules\Catalogue\Images\ProductPhotoUploads;
 use App\Modules\Catalogue\Models\Supplier;
+use App\Modules\Catalogue\Papers\SupplierPaperUploads;
 use App\Modules\Shared\Audit\PersonalFields;
 use App\Modules\Shared\Capabilities\CapabilityDeclarations;
 use App\Modules\Shared\Filament\ConsoleRail;
@@ -44,6 +46,11 @@ final class CatalogueServiceProvider extends ServiceProvider
                     Route::post('products/{product}/photos', [ProductPhotosController::class, 'start'])->whereUuid('product')->name('products.photos.start');
                     Route::post('products/{product}/photos/{photo}/complete', [ProductPhotosController::class, 'complete'])->whereUuid(['product', 'photo'])->name('products.photos.complete');
                     Route::post('products/{product}/photos/{photo}/stop', [ProductPhotosController::class, 'stop'])->whereUuid(['product', 'photo'])->name('products.photos.stop');
+                    Route::get('suppliers/{supplier}/papers', [SupplierPapersController::class, 'index'])->whereUuid('supplier')->name('suppliers.papers');
+                    Route::post('suppliers/{supplier}/papers', [SupplierPapersController::class, 'start'])->whereUuid('supplier')->name('suppliers.papers.start');
+                    Route::post('suppliers/{supplier}/papers/{paper}/complete', [SupplierPapersController::class, 'complete'])->whereUuid(['supplier', 'paper'])->name('suppliers.papers.complete');
+                    Route::post('suppliers/{supplier}/papers/{paper}/stop', [SupplierPapersController::class, 'stop'])->whereUuid(['supplier', 'paper'])->name('suppliers.papers.stop');
+                    Route::get('suppliers/{supplier}/papers/{paper}/open', [SupplierPapersController::class, 'open'])->whereUuid(['supplier', 'paper'])->name('suppliers.papers.open');
                     Route::get('media/{sha256}.webp', ProductMediaController::class)->where('sha256', '[0-9a-f]{64}')->name('media');
                 });
             }
@@ -55,6 +62,7 @@ final class CatalogueServiceProvider extends ServiceProvider
 
         $this->callAfterResolving(UploadPurposes::class, function (UploadPurposes $purposes): void {
             $purposes->declare(ProductPhotoUploads::PURPOSE, ProductPhotoUploads::class);
+            $purposes->declare(SupplierPaperUploads::PURPOSE, SupplierPaperUploads::class);
         });
     }
 

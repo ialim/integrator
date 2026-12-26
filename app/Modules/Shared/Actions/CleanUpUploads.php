@@ -70,7 +70,12 @@ final class CleanUpUploads
                 ->orWhere(fn (Builder $settled) => $settled->whereNull('discarded_at')->whereNotNull('settled_at')));
 
         foreach ($this->batch($toClear) as $upload) {
-            $done['cleared'] += $this->attempt($upload, fn (Upload $upload): bool => $this->clear->handle($upload->id));
+            $done['cleared'] += $this->attempt($upload, function (Upload $upload): bool {
+                // First: clearing marks the row done, or deletes it, and with it the chance to try again.
+                $this->purposes->ownerOf($upload->purpose)?->takeBack($upload->id);
+
+                return $this->clear->handle($upload->id);
+            });
         }
 
         $unfinished = Upload::query()

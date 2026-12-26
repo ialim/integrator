@@ -7,9 +7,9 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * One item of the Supplier onboarding checklist an Admin configures (FR-81):
- * its key, whether approval needs it, and its place in the list. The five
- * Story 2.2 items are inserted by the migration; Stories 2.6 and 2.9 add
- * their document and bank items as more rows. Changed only through
+ * its key, whether approval needs it, and its place in the list. Migrations
+ * insert the items: Story 2.2's five and Story 2.6's five documents. Story
+ * 2.9 adds the bank item as one more row. Changed only through
  * SetChecklistItemRequired, never an `.env` entry.
  *
  * @property string $id
@@ -30,6 +30,16 @@ final class OnboardingChecklistItem extends Model
     public const DOA_TERMS = 'doa_terms';
 
     public const COUNTERFEIT_CHARGEBACK = 'counterfeit_chargeback';
+
+    public const SIGNED_AGREEMENT = 'signed_agreement';
+
+    public const CAC_CERTIFICATE = 'cac_certificate';
+
+    public const TIN_CERTIFICATE = 'tin_certificate';
+
+    public const SON_NCC_CERTIFICATE = 'son_ncc_certificate';
+
+    public const DISTRIBUTOR_LETTER = 'distributor_letter';
 
     /** The three agreement terms: always required, by the Action and by a database CHECK. */
     public const ALWAYS_REQUIRED = [self::RETURNS_TERMS, self::DOA_TERMS, self::COUNTERFEIT_CHARGEBACK];

@@ -206,7 +206,7 @@ final class SuppliersPage extends Page
             ->modalDescription('Who changed which items are required, when and why, newest first, from the audit trail. Read-only.')
             ->modalContent(fn (): View => app(AuditHistory::class)->view(
                 array_map(fn (ChecklistSetting $setting): array => $setting->auditSubject(), $this->settings()),
-                'The settings have not been changed since every item started as required.',
+                'The settings have not been changed since the checklist was set up.',
             ))
             ->modalSubmitAction(false)
             ->modalCancelActionLabel('Close');

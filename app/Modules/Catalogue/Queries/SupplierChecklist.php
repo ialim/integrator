@@ -5,13 +5,16 @@ namespace App\Modules\Catalogue\Queries;
 use App\Modules\Catalogue\Actions\SupplierAction;
 use App\Modules\Catalogue\Models\OnboardingChecklistItem;
 use App\Modules\Catalogue\Models\Supplier;
+use App\Modules\Catalogue\Models\SupplierPaper;
+use App\Modules\Catalogue\Papers\PaperDates;
+use Carbon\CarbonImmutable;
 use LogicException;
 
 /**
  * Reads a Supplier against the onboarding checklist (FR-81): each item
  * Clear or Needs action, in words. The items are rows, so later stories add
- * their own keys here (documents in 2.6, bank details in 2.9); nothing
- * assumes there are five.
+ * their own keys here (bank details in 2.9); nothing assumes how many there
+ * are.
  *
  * - Business details are Clear when the legal name, CAC RC number, TIN,
  *   address, invoicing currency and payment terms are all present. The
@@ -19,6 +22,8 @@ use LogicException;
  * - Contacts are Clear when both contacts have a name, a phone and an email.
  * - A term is Clear when its text is stated; dead on arrival also needs its
  *   window in days.
+ * - A document is Clear while a current version of its type has not passed
+ *   its expiry day (Story 2.6); one of several is enough.
  */
 final class SupplierChecklist
 {
@@ -29,6 +34,11 @@ final class SupplierChecklist
         OnboardingChecklistItem::RETURNS_TERMS => 'Returns terms',
         OnboardingChecklistItem::DOA_TERMS => 'Dead-on-arrival terms',
         OnboardingChecklistItem::COUNTERFEIT_CHARGEBACK => 'Counterfeit chargeback',
+        OnboardingChecklistItem::SIGNED_AGREEMENT => 'Signed supplier agreement',
+        OnboardingChecklistItem::CAC_CERTIFICATE => 'CAC certificate',
+        OnboardingChecklistItem::TIN_CERTIFICATE => 'TIN certificate',
+        OnboardingChecklistItem::SON_NCC_CERTIFICATE => 'SON or NCC certificate',
+        OnboardingChecklistItem::DISTRIBUTOR_LETTER => 'Authorised-distributor letter',
     ];
 
     private const BUSINESS = [
@@ -66,11 +76,13 @@ final class SupplierChecklist
 
     /**
      * @param  list<OnboardingChecklistItem>  $items
+     * @param  list<SupplierPaper>  $papers  the Supplier's current papers
+     * @param  string  $today  the Lagos day, "2026-12-26"
      * @return list<ChecklistItemState>
      */
-    public static function evaluate(Supplier $supplier, array $items): array
+    public static function evaluate(Supplier $supplier, array $items, array $papers, string $today): array
     {
-        return array_map(fn (OnboardingChecklistItem $item): ChecklistItemState => self::state($supplier, $item), $items);
+        return array_map(fn (OnboardingChecklistItem $item): ChecklistItemState => self::state($supplier, $item, $papers, $today), $items);
     }
 
     /**
@@ -89,7 +101,10 @@ final class SupplierChecklist
         };
     }
 
-    private static function state(Supplier $supplier, OnboardingChecklistItem $item): ChecklistItemState
+    /**
+     * @param  list<SupplierPaper>  $papers
+     */
+    private static function state(Supplier $supplier, OnboardingChecklistItem $item, array $papers, string $today): ChecklistItemState
     {
         [$clear, $detail] = match ($item->key) {
             OnboardingChecklistItem::BUSINESS_DETAILS => self::allStated($supplier, self::BUSINESS),
@@ -97,6 +112,11 @@ final class SupplierChecklist
             OnboardingChecklistItem::RETURNS_TERMS => self::term($supplier->returns_terms),
             OnboardingChecklistItem::DOA_TERMS => self::deadOnArrival($supplier),
             OnboardingChecklistItem::COUNTERFEIT_CHARGEBACK => self::term($supplier->counterfeit_terms),
+            OnboardingChecklistItem::SIGNED_AGREEMENT,
+            OnboardingChecklistItem::CAC_CERTIFICATE,
+            OnboardingChecklistItem::TIN_CERTIFICATE,
+            OnboardingChecklistItem::SON_NCC_CERTIFICATE,
+            OnboardingChecklistItem::DISTRIBUTOR_LETTER => self::document($papers, $item->key, $today),
             default => throw new LogicException("The onboarding checklist has no rule for [{$item->key}]."),
         };
 
@@ -143,6 +163,37 @@ final class SupplierChecklist
             $hasWindow => [false, 'Needs action: missing the terms'],
             default => [false, 'Needs action: not stated'],
         };
+    }
+
+    /**
+     * @param  list<SupplierPaper>  $papers
+     * @return array{0: bool, 1: string}
+     */
+    private static function document(array $papers, string $type, string $today): array
+    {
+        $papers = array_values(array_filter($papers, fn (SupplierPaper $paper): bool => $paper->type->value === $type));
+        $valid = array_values(array_filter($papers, fn (SupplierPaper $paper): bool => ! $paper->isExpired($today)));
+
+        if ($papers === []) {
+            return [false, 'Needs action: not on file'];
+        }
+
+        if ($valid === []) {
+            $last = max(array_map(fn (SupplierPaper $paper): string => (string) $paper->expires_on?->toDateString(), $papers));
+
+            return [false, 'Needs action: expired on '.PaperDates::words(CarbonImmutable::parse($last))];
+        }
+
+        if (count($valid) > 1) {
+            return [true, 'Clear · '.count($valid).' on file'];
+        }
+
+        $words = [
+            ...($valid[0]->signed_on === null ? [] : ['signed '.PaperDates::words($valid[0]->signed_on)]),
+            ...($valid[0]->expires_on === null ? [] : ['expires '.PaperDates::words($valid[0]->expires_on)]),
+        ];
+
+        return [true, implode(' · ', ['Clear', ...$words])];
     }
 
     private static function stated(mixed $value): bool

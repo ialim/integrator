@@ -2,7 +2,7 @@
 
 use App\Modules\Catalogue\Actions\AddProductImage;
 use App\Modules\Catalogue\Actions\AddSupplier;
-use App\Modules\Catalogue\Actions\ApproveSupplier;
+use App\Modules\Catalogue\Actions\ApproveSupplierWithReason;
 use App\Modules\Catalogue\Actions\CompleteProductImage;
 use App\Modules\Catalogue\Actions\CreateProduct;
 use App\Modules\Catalogue\Actions\CreateProductRange;
@@ -89,7 +89,7 @@ function photosSetUp(): array
     $finance = StaffConsole::active($admin, StaffRole::Finance, 'Bola Finance');
     $range = app(CreateProductRange::class)->handle($admin, 'Recorders', 'none')->id;
     $northgate = app(AddSupplier::class)->handle($admin, SupplierFactory::COMPLETE)->id;
-    app(ApproveSupplier::class)->handle($admin, $northgate);
+    app(ApproveSupplierWithReason::class)->handle($admin, $northgate, 'Its papers are on their way');
     $product = app(CreateProduct::class)->handle($operations, [...ProductFactory::COMPLETE, 'product_range_id' => $range])->id;
 
     return compact('admin', 'operations', 'finance', 'northgate', 'product');
@@ -357,7 +357,7 @@ it('keeps a name on one line, without control or text-direction characters', fun
     ["a\nb\u{202E}gpj.exe", 'a b gpj.exe'],
     ['C:\\fakepath\\front.jpg', 'front.jpg'],
     ["\xFF\xFE", '??'],
-    ['   ', 'photo'],
+    ['   ', 'file'],
     [str_repeat('é', 300), str_repeat('é', 255)],
 ]);
 

@@ -6,7 +6,7 @@ use App\Modules\Catalogue\Capabilities\CatalogueCapabilities;
 use App\Modules\Catalogue\Images\PhotoRefused;
 use App\Modules\Catalogue\Images\ProductPhotoUploads;
 use App\Modules\Catalogue\Models\ProductImage;
-use App\Modules\Shared\Actions\AttachMultipartUpload;
+use App\Modules\Catalogue\Uploads\StagedUploads;
 use App\Modules\Shared\Actions\StartUpload;
 use App\Modules\Shared\Audit\Actor;
 use App\Modules\Shared\Capabilities\NeedsCapability;
@@ -46,9 +46,8 @@ final class AddProductImage extends ProductImageAction
     public function __construct(
         private readonly Clock $clock,
         private readonly Uploads $uploads,
-        private readonly UploadStorage $storage,
         private readonly StartUpload $start,
-        private readonly AttachMultipartUpload $attach,
+        private readonly StagedUploads $staged,
     ) {}
 
     /**
@@ -65,31 +64,9 @@ final class AddProductImage extends ProductImageAction
     {
         [$image, $upload] = $this->transaction(fn (): array => $this->record($actor, $productId, $key, $fileName, $size, $reason));
 
-        if ($upload->status === UploadStatus::Uploading && $upload->multipartId === null) {
-            $multipartId = $this->storage->startMultipart($upload->storageKey);
-            $attached = $this->attach->handle($upload->id, $multipartId);
+        $upload = $this->staged->open($upload) ?? throw new InvalidProductDetails(self::FIELD, self::REMOVED);
 
-            // Another answer to the same key got there first, or the photo was removed or sent meanwhile:
-            // only this call's own multipart upload goes, never what the key holds for the winner.
-            if ($attached?->multipartId !== $multipartId) {
-                $this->storage->abort($upload->storageKey, $multipartId);
-            }
-
-            $upload = $attached ?? $this->uploads->find($upload->id);
-
-            if ($upload === null || $upload->discarded) {
-                throw new InvalidProductDetails(self::FIELD, self::REMOVED);
-            }
-        }
-
-        return new PhotoUploadIntent(
-            $image->id,
-            $upload->status,
-            $upload->status === UploadStatus::Uploading && $upload->multipartId !== null
-                ? $this->storage->partUrls($upload->storageKey, $upload->multipartId, $upload->partCount())
-                : [],
-            UploadStorage::PART_BYTES,
-        );
+        return new PhotoUploadIntent($image->id, $upload->status, $this->staged->partUrls($upload), UploadStorage::PART_BYTES);
     }
 
     /**

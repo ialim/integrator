@@ -1,7 +1,7 @@
 <?php
 
 use App\Modules\Catalogue\Actions\AddSupplier;
-use App\Modules\Catalogue\Actions\ApproveSupplier;
+use App\Modules\Catalogue\Actions\ApproveSupplierWithReason;
 use App\Modules\Catalogue\Actions\CreateProduct;
 use App\Modules\Catalogue\Actions\CreateProductRange;
 use App\Modules\Catalogue\Actions\DiscontinueProduct;
@@ -44,7 +44,7 @@ function lifecyclePagesSetUp(): array
     $finance = StaffConsole::active($admin, StaffRole::Finance, 'Bola Finance');
     $range = app(CreateProductRange::class)->handle($admin, 'IP cameras', 'ncc_type_approval')->id;
     $northgate = app(AddSupplier::class)->handle($admin, SupplierFactory::COMPLETE)->id;
-    app(ApproveSupplier::class)->handle($admin, $northgate);
+    app(ApproveSupplierWithReason::class)->handle($admin, $northgate, 'Its papers are on their way');
     $gaps = app(CreateProduct::class)->handle($operations, ['sku' => 'CAM-0415', 'name' => '8MP PoE bullet camera', 'brand' => 'Northgate', 'model' => 'BL8P', 'product_range_id' => $range])->id;
     $complete = app(CreateProduct::class)->handle($operations, [...ProductFactory::COMPLETE, 'compliance_reference' => 'NCC/TA/2026/0208', 'product_range_id' => $range])->id;
     app(SetSupplierCost::class)->handle($operations, $complete, $northgate, '55.00');

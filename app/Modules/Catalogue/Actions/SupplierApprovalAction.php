@@ -4,8 +4,10 @@ namespace App\Modules\Catalogue\Actions;
 
 use App\Modules\Catalogue\Locks\LockOnboardingSetting;
 use App\Modules\Catalogue\Models\Supplier;
+use App\Modules\Catalogue\Papers\PaperDates;
 use App\Modules\Catalogue\Queries\ChecklistItemState;
 use App\Modules\Catalogue\Queries\SupplierChecklist;
+use App\Modules\Catalogue\Queries\SupplierPapers;
 use App\Modules\Catalogue\StatusTables\SupplierStatus;
 use App\Modules\Shared\Audit\Actor;
 use App\Modules\Shared\Contracts\Clock;
@@ -40,7 +42,12 @@ abstract class SupplierApprovalAction extends SupplierAction
             throw $this->refuse($supplier, 'status', $move, "{$supplier->legal_name} is already approved. Nothing was changed.");
         }
 
-        return [$current, $supplier, SupplierChecklist::evaluate($supplier, SupplierChecklist::items())];
+        return [$current, $supplier, SupplierChecklist::evaluate(
+            $supplier,
+            SupplierChecklist::items(),
+            SupplierPapers::currentOf([$supplier->id])[$supplier->id] ?? [],
+            PaperDates::current($this->clock),
+        )];
     }
 
     /** Moves the Supplier to Approved, names who and when, and audits it. */

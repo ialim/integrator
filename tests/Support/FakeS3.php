@@ -89,6 +89,7 @@ final class FakeS3
 
         return match ($name) {
             'CreateMultipartUpload' => Create::promiseFor(new Result(['UploadId' => $this->begin($key)])),
+            'UploadPart' => $this->part($command),
             'ListParts' => isset($this->uploads[$command['UploadId']])
                 ? Create::promiseFor(new Result(['IsTruncated' => false, 'Parts' => $this->parts((string) $command['UploadId'])]))
                 : Create::rejectionFor(self::error($command, 'NoSuchUpload', 404)),
@@ -108,6 +109,14 @@ final class FakeS3
     public function keys(string $prefix): array
     {
         return array_values(array_filter(array_keys($this->objects), fn (string $key): bool => str_starts_with($key, $prefix)));
+    }
+
+    /** A part sent through the client, as the seeding does. */
+    private function part(CommandInterface $command): PromiseInterface
+    {
+        $this->uploads[(string) $command['UploadId']]['parts'][(int) $command['PartNumber']] = (string) $command['Body'];
+
+        return Create::promiseFor(new Result(['ETag' => md5((string) $command['Body'])]));
     }
 
     private function begin(string $key): string

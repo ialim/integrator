@@ -1,7 +1,7 @@
 <?php
 
 use App\Modules\Catalogue\Actions\AddSupplier;
-use App\Modules\Catalogue\Actions\ApproveSupplier;
+use App\Modules\Catalogue\Actions\ApproveSupplierWithReason;
 use App\Modules\Catalogue\Actions\CreateProduct;
 use App\Modules\Catalogue\Actions\CreateProductRange;
 use App\Modules\Catalogue\Actions\DiscontinueProduct;
@@ -69,7 +69,7 @@ function lifecycleSetUp(): array
     $operations = StaffConsole::active($admin, StaffRole::Operations, 'Chika Operations');
     $range = app(CreateProductRange::class)->handle($admin, 'IP cameras', 'ncc_type_approval')->id;
     $northgate = app(AddSupplier::class)->handle($admin, SupplierFactory::COMPLETE)->id;
-    app(ApproveSupplier::class)->handle($admin, $northgate);
+    app(ApproveSupplierWithReason::class)->handle($admin, $northgate, 'Its papers are on their way');
     $brightwave = app(AddSupplier::class)->handle($admin, ['legal_name' => 'Brightwave Wholesale Ltd'])->id;
 
     return compact('admin', 'operations', 'range', 'northgate', 'brightwave');
@@ -202,7 +202,7 @@ it('refuses a Supplier that is not approved, or has no cost for the Product, in 
     $id = completeDraft($s);
     app(SetSupplierCost::class)->handle($s['operations'], $id, $s['brightwave'], '50.00');
     $sentinel = app(AddSupplier::class)->handle($s['admin'], [...SupplierFactory::COMPLETE, 'legal_name' => 'Sentinel Imports Nigeria Ltd'])->id;
-    app(ApproveSupplier::class)->handle($s['admin'], $sentinel);
+    app(ApproveSupplierWithReason::class)->handle($s['admin'], $sentinel, 'Its papers are on their way');
 
     $notApproved = lifecycleRefusal(fn () => app(SetFirstActiveSupplier::class)->handle($s['admin'], $id, $s['brightwave']));
     $noCost = lifecycleRefusal(fn () => app(SetFirstActiveSupplier::class)->handle($s['admin'], $id, $sentinel));

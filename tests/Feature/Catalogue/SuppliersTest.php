@@ -14,21 +14,29 @@ use App\Modules\Shared\Support\Id;
 use App\Modules\Staff\Capabilities\CapabilityRefused;
 use App\Modules\Staff\Models\StaffRole;
 use Database\Factories\Catalogue\SupplierFactory;
+use Database\Factories\Catalogue\SupplierPapersOnFile;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\FakeS3;
 use Tests\Support\StaffConsole;
 
 uses(RefreshDatabase::class);
 
-beforeEach(fn () => app(Clock::class)->set('2026-11-19T09:00:00Z'));
+beforeEach(function () {
+    app(Clock::class)->set('2026-11-19T09:00:00Z');
+    FakeS3::install();
+});
 
 afterEach(fn () => app(Clock::class)->reset());
 
-/** A complete Supplier but for the given details, by $actor. */
+/** A complete Supplier with its required papers on file, but for the given details, by $actor. */
 function supplierWith(mixed $actor, array $overrides = []): string
 {
-    return app(AddSupplier::class)->handle($actor, [...SupplierFactory::COMPLETE, ...$overrides])->id;
+    $id = app(AddSupplier::class)->handle($actor, [...SupplierFactory::COMPLETE, ...$overrides])->id;
+    SupplierPapersOnFile::required($actor, $id);
+
+    return $id;
 }
 
 /**
@@ -45,7 +53,7 @@ function refusedField(Closure $call): string
     throw new LogicException('The call was not refused.');
 }
 
-it('adds a Supplier from its legal name only: Not approved, 0 of 5 clear, every other detail missing, audited', function () {
+it('adds a Supplier from its legal name only: Not approved, 0 of 8 clear, every other detail missing, audited', function () {
     $admin = StaffConsole::admin();
     $operations = StaffConsole::active($admin, StaffRole::Operations, 'Chika Operations');
 
@@ -53,7 +61,7 @@ it('adds a Supplier from its legal name only: Not approved, 0 of 5 clear, every 
 
     expect($supplier->legalName)->toBe('Brightwave Wholesale')
         ->and($supplier->statusLabel)->toBe('Not approved')
-        ->and($supplier->progressWords())->toBe('0 of 5 clear')
+        ->and($supplier->progressWords())->toBe('0 of 8 clear')
         ->and($supplier->detail('tin'))->toBeNull()
         ->and($supplier->productCount)->toBe(0)
         ->and(array_map(fn ($item) => $item->words(), $supplier->checklist))->toBe([
@@ -62,6 +70,11 @@ it('adds a Supplier from its legal name only: Not approved, 0 of 5 clear, every 
             'Needs action: not stated',
             'Needs action: not stated',
             'Needs action: not stated',
+            'Needs action: not on file',
+            'Needs action: not on file',
+            'Needs action: not on file',
+            'Needs action: not on file',
+            'Needs action: not on file',
         ]);
 
     $audit = app(AuditTrail::class)->forSubject('suppliers', $supplier->id);
@@ -126,7 +139,7 @@ it('approves a Supplier whose required items are all Clear, with who and when, a
         ->and($supplier->approvedBy)->toBe($admin->id)
         ->and($supplier->approvedAt?->toIso8601ZuluString())->toBe('2026-11-19T09:00:00Z')
         ->and($supplier->approvalReason)->toBeNull()
-        ->and($supplier->progressWords())->toBe('5 of 5 clear');
+        ->and($supplier->progressWords())->toBe('8 of 8 clear');
 
     $latest = app(AuditTrail::class)->latestFor('suppliers', $id);
     expect($latest?->action)->toBe('catalogue.supplier_approved')
@@ -237,7 +250,7 @@ it('makes Business details optional with a reason: an approved Supplier lacking 
     $later = supplierWith($admin, ['legal_name' => 'Later Ltd', 'tin' => null]);
 
     expect(app(Suppliers::class)->find($approved)?->isApproved)->toBeTrue()
-        ->and(app(Suppliers::class)->find($approved)?->progressWords())->toBe('4 of 5 clear')
+        ->and(app(Suppliers::class)->find($approved)?->progressWords())->toBe('7 of 8 clear')
         ->and(fn () => app(ApproveSupplier::class)->handle($admin, $later))->toThrow(TransitionRefused::class);
 
     expect(refusedField(fn () => app(SetChecklistItemRequired::class)->handle($admin, 'business_details', false, '')))->toBe('reason');
@@ -245,7 +258,7 @@ it('makes Business details optional with a reason: an approved Supplier lacking 
 
     expect($setting->words())->toBe('Optional')
         ->and(app(Suppliers::class)->find($approved)?->isApproved)->toBeTrue()
-        ->and(app(Suppliers::class)->find($approved)?->progressWords())->toBe('4 of 4 clear')
+        ->and(app(Suppliers::class)->find($approved)?->progressWords())->toBe('7 of 7 clear')
         ->and(app(ApproveSupplier::class)->handle($admin, $later)->isApproved)->toBeTrue();
 
     $audit = app(AuditTrail::class)->latestFor('onboarding_checklist_items', $setting->id);
@@ -268,7 +281,7 @@ it('edits an approved Supplier with a reason without un-approving it, its contac
 
     expect($supplier->isApproved)->toBeTrue()
         ->and($supplier->detail('sales_contact_phone'))->toBe('0809 111 1111')
-        ->and($supplier->progressWords())->toBe('4 of 5 clear')
+        ->and($supplier->progressWords())->toBe('7 of 8 clear')
         ->and($latest?->action)->toBe('catalogue.supplier_edited')
         ->and($latest?->changes['sales_contact_phone'])->toBe('changed')
         ->and($latest?->changes['reason'])->toBe('New sales line')
@@ -301,7 +314,7 @@ it('lists Suppliers with progress, and counts and filters by the chips', functio
         ->and($names('needs_attention'))->toBe(['Brightwave', 'Sentinel'])
         ->and($names('approved'))->toBe(['Apex Power', 'Sentinel'])
         ->and($names('not_approved'))->toBe(['Brightwave'])
-        ->and(app(Suppliers::class)->find($gaps)?->progressWords())->toBe('4 of 5 clear');
+        ->and(app(Suppliers::class)->find($gaps)?->progressWords())->toBe('7 of 8 clear');
 });
 
 it('refuses Finance every write and Operations the approvals and settings, naming who can, and saves nothing', function () {

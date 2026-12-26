@@ -172,7 +172,7 @@ jobs:
       DB_DATABASE: integrator
       DB_USERNAME: integrator
       DB_PASSWORD: secret
-      # A local S3 stand-in for the photos; local credentials only.
+      # A local S3 stand-in for the photos and papers; local credentials only.
       AWS_ACCESS_KEY_ID: integrator
       AWS_SECRET_ACCESS_KEY: integrator-local
       AWS_DEFAULT_REGION: us-east-1
@@ -227,7 +227,7 @@ jobs:
           cd ..
           for _ in $(seq 1 30); do curl -fsS -o /dev/null http://127.0.0.1:8000/console/login && break; sleep 1; done
           curl -fsS -o /dev/null http://127.0.0.1:8000/console/login
-      - name: Start the queue worker, which checks the photos
+      - name: Start the queue worker, which checks the photos and papers
         run: nohup php artisan queue:work database --sleep=1 --tries=3 --backoff=10 > "$RUNNER_TEMP/worker.log" 2>&1 &
       - name: Install Chromium for Playwright
         run: npx playwright install --with-deps chromium

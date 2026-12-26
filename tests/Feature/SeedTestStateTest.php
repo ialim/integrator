@@ -3,6 +3,7 @@
 use App\Console\Commands\SeedTestState;
 use App\Modules\Catalogue\Queries\ProductRanges;
 use App\Modules\Catalogue\Queries\Products;
+use App\Modules\Catalogue\Queries\SupplierPapers;
 use App\Modules\Catalogue\Queries\Suppliers;
 use App\Modules\Pricing\Queries\PricingRules;
 use App\Modules\Staff\Models\StaffMember;
@@ -18,6 +19,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Process;
+use Tests\Support\FakeS3;
 
 uses(RefreshDatabase::class);
 
@@ -97,6 +99,7 @@ it('seeds an active Finance member and two Product Ranges at the starting markup
 });
 
 it('seeds three Suppliers through Actions: approved, approved with a reason, and not approved with gaps', function () {
+    $s3 = FakeS3::install();
     $this->artisan('app:seed-test-state', ['scenarios' => ['first-admin', 'suppliers']])->assertSuccessful();
 
     $byName = [];
@@ -107,7 +110,13 @@ it('seeds three Suppliers through Actions: approved, approved with a reason, and
 
     expect(array_keys($byName))->toBe([SuppliersScenario::WITH_GAPS, SuppliersScenario::APPROVED, SuppliersScenario::APPROVED_WITH_REASON])
         ->and($byName[SuppliersScenario::APPROVED]->isApproved)->toBeTrue()
-        ->and($byName[SuppliersScenario::APPROVED]->progressWords())->toBe('5 of 5 clear')
+        ->and($byName[SuppliersScenario::APPROVED]->progressWords())->toBe('8 of 8 clear')
+        ->and($byName[SuppliersScenario::APPROVED]->approvedWithReason())->toBeFalse()
+        ->and(array_map(fn ($paper) => "{$paper->label} {$paper->version}", app(SupplierPapers::class)->onFile($byName[SuppliersScenario::APPROVED]->id)))->toBe([
+            'Signed supplier agreement 2', 'Signed supplier agreement 1', 'CAC certificate 1', 'TIN certificate 1', 'Authorised-distributor letter: Northgate 1',
+        ])
+        ->and($s3->keys('evidence/'))->toHaveCount(5)
+        ->and($s3->keys('quarantine/'))->toBe([])
         ->and($byName[SuppliersScenario::APPROVED_WITH_REASON]->approvalReason)->toBe(SuppliersScenario::REASON)
         ->and($byName[SuppliersScenario::WITH_GAPS]->isApproved)->toBeFalse()
         ->and(app(Suppliers::class)->doaWindowDays($byName[SuppliersScenario::WITH_GAPS]->id))->toBe(14);
@@ -116,6 +125,17 @@ it('seeds three Suppliers through Actions: approved, approved with a reason, and
     $this->artisan('app:seed-test-state', ['scenarios' => ['suppliers']])->assertSuccessful();
     expect(app(Suppliers::class)->list())->toHaveCount(3);
 });
+
+it('approves the Supplier with an honest reason where storage is missing or does not answer', function (bool $configured) {
+    if ($configured) {
+        FakeS3::install()->down = ['CreateMultipartUpload'];
+    }
+
+    $this->artisan('app:seed-test-state', ['scenarios' => ['first-admin', 'suppliers']])->assertSuccessful();
+    $approved = array_values(array_filter(app(Suppliers::class)->list(), fn ($supplier) => $supplier->legalName === SuppliersScenario::APPROVED))[0];
+
+    expect($approved->approvalReason)->toBe(SuppliersScenario::NO_STORAGE_REASON);
+})->with([false, true]);
 
 it('seeds four Products through Actions: a draft with gaps, an active one, a quarantined one and a discontinued one', function () {
     $this->artisan('app:seed-test-state', ['scenarios' => ['first-admin', 'product-ranges', 'suppliers', 'products']])->assertSuccessful();

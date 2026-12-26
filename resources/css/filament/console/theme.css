@@ -1035,3 +1035,38 @@ h3,
 .console-photo-status {
     font-size: var(--ledger-text-small);
 }
+
+/* A Supplier's papers: the table wraps before it scrolls, and the dialog scrolls inside itself when zoomed. */
+
+.console-papers-table td,
+.console-papers-table th {
+    vertical-align: top;
+}
+
+/* A long name or reason breaks; a heading, a version or a date never does mid-word. */
+.console-papers-table th[scope='row'],
+.console-papers-table .console-muted {
+    overflow-wrap: anywhere;
+}
+
+[data-paper-open-dialog]:not([data-type]) {
+    margin-block-start: var(--ledger-space-4);
+}
+
+.console-papers-table .console-muted {
+    display: block;
+}
+
+.console-paper-dialog {
+    margin: auto;
+    max-height: calc(100vh - 2 * var(--ledger-screen-margin));
+    overflow-y: auto;
+}
+
+.console-error-summary[hidden] {
+    display: none;
+}
+
+.console-paper-dialog-actions {
+    margin-block-start: var(--ledger-space-5);
+}

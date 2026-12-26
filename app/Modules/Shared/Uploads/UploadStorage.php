@@ -32,6 +32,9 @@ final class UploadStorage
     /** How long a part's presigned URL works. */
     private const URL_LIFETIME = '+60 minutes';
 
+    /** How long an address that opens a private file works. */
+    private const READ_LIFETIME = '+5 minutes';
+
     public function __construct(private readonly LockRegistry $locks) {}
 
     /** Starts a multipart upload; returns its id. */
@@ -49,17 +52,7 @@ final class UploadStorage
     public function partUrls(string $key, string $multipartId, int $parts): array
     {
         return $this->call('sign an upload', function (S3Client $s3, string $bucket) use ($key, $multipartId, $parts): array {
-            $config = (array) config('filesystems.disks.s3');
-            $endpoint = ($config['public_endpoint'] ?? null) ?: ($config['endpoint'] ?? null);
-            $signer = new S3Client([
-                'version' => 'latest',
-                'region' => $s3->getRegion(),
-                'credentials' => $s3->getCredentials()->wait(),
-                'use_path_style_endpoint' => (bool) ($config['use_path_style_endpoint'] ?? false),
-                // A checksum signed here would be the empty body's, not the part's.
-                'request_checksum_calculation' => 'when_required',
-                ...(is_string($endpoint) && $endpoint !== '' ? ['endpoint' => $endpoint] : []),
-            ]);
+            $signer = self::signer($s3);
             $urls = [];
 
             for ($number = 1; $number <= $parts; $number++) {
@@ -68,6 +61,30 @@ final class UploadStorage
             }
 
             return $urls;
+        });
+    }
+
+    /**
+     * A presigned address that opens one private object for 5 minutes, at the
+     * endpoint a browser can reach. The server fixes the content type and the
+     * file name storage answers with. Whoever holds it can open the file, so
+     * it is redirected to, never logged or put on a page.
+     */
+    public function readUrl(string $key, string $contentType, string $fileName): string
+    {
+        $name = trim((string) preg_replace('/[^A-Za-z0-9._-]+/', '-', $fileName), '.-');
+
+        return $this->call('sign a file', function (S3Client $s3, string $bucket) use ($key, $contentType, $name): string {
+            $signer = self::signer($s3);
+            $command = $signer->getCommand('GetObject', [
+                'Bucket' => $bucket,
+                'Key' => $key,
+                'ResponseContentType' => $contentType,
+                'ResponseContentDisposition' => 'inline; filename="'.($name === '' ? 'file' : $name).'"',
+                'ResponseCacheControl' => 'private, no-store',
+            ]);
+
+            return (string) $signer->createPresignedRequest($command, self::READ_LIFETIME)->getUri();
         });
     }
 
@@ -152,13 +169,21 @@ final class UploadStorage
         });
     }
 
-    /** Stores an object named by its content, unless it is there already: such an object is never overwritten. */
+    /** Stores an object under a key used for it alone, unless it is there already: such an object is never overwritten. */
     public function putOnce(string $key, string $bytes, string $contentType): void
     {
         $this->call('store a file', function (S3Client $s3, string $bucket) use ($key, $bytes, $contentType): void {
             if (! $s3->doesObjectExistV2($bucket, $key)) {
                 $s3->putObject(['Bucket' => $bucket, 'Key' => $key, 'Body' => $bytes, 'ContentType' => $contentType]);
             }
+        });
+    }
+
+    /** Takes back an object stored for a record that never came to hold it. The caller makes sure none does. */
+    public function takeBack(string $key): void
+    {
+        $this->call('take back a file', function (S3Client $s3, string $bucket) use ($key): void {
+            $s3->deleteObject(['Bucket' => $bucket, 'Key' => $key]);
         });
     }
 
@@ -198,6 +223,23 @@ final class UploadStorage
 
             $s3->deleteObject(['Bucket' => $bucket, 'Key' => $key]);
         });
+    }
+
+    /** A client that only signs, for the endpoint a browser can reach. */
+    private static function signer(S3Client $s3): S3Client
+    {
+        $config = (array) config('filesystems.disks.s3');
+        $endpoint = ($config['public_endpoint'] ?? null) ?: ($config['endpoint'] ?? null);
+
+        return new S3Client([
+            'version' => 'latest',
+            'region' => $s3->getRegion(),
+            'credentials' => $s3->getCredentials()->wait(),
+            'use_path_style_endpoint' => (bool) ($config['use_path_style_endpoint'] ?? false),
+            // A checksum signed here would be the empty body's, not the part's.
+            'request_checksum_calculation' => 'when_required',
+            ...(is_string($endpoint) && $endpoint !== '' ? ['endpoint' => $endpoint] : []),
+        ]);
     }
 
     /**

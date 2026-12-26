@@ -1,6 +1,6 @@
 {{--
-    One Supplier's page: Business details, Contacts, Agreement terms, then
-    the Onboarding checklist and its approve routes. A missing detail reads
+    One Supplier's page: Business details, Contacts, Agreement terms, Papers,
+    then the Onboarding checklist and its approve routes. A missing detail reads
     "Not stated". An off "Approve the supplier" stays visible and dashed,
     focusable, with its reason beside it, which is focusable too (UX-DR29).
     Finance and Operations see one line instead of the approve buttons.
@@ -76,6 +76,8 @@
         </dl>
     </section>
 
+    @include('catalogue::supplier-papers')
+
     <section class="console-panel" aria-labelledby="supplier-checklist-heading" data-onboarding-checklist>
         <h2 id="supplier-checklist-heading" class="console-panel-heading">Onboarding checklist</h2>
         <p class="console-muted">{{ $supplier->progressWords() }}: {{ $supplier->clearCount() }} of the {{ $supplier->requiredCount() }} required items are clear.</p>
@@ -99,4 +101,8 @@
             <p class="console-muted" data-admin-only>{{ \App\Modules\Catalogue\Filament\SuppliersPage::ADMIN_ONLY }}</p>
         @endif
     </section>
+
+    @if ($this->canRecord())
+        @vite(['resources/console/papers.ts'])
+    @endif
 </x-filament-panels::page>

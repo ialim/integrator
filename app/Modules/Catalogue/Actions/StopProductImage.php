@@ -4,13 +4,11 @@ namespace App\Modules\Catalogue\Actions;
 
 use App\Modules\Catalogue\Capabilities\CatalogueCapabilities;
 use App\Modules\Catalogue\Models\ProductImage;
+use App\Modules\Catalogue\Uploads\StagedUploads;
 use App\Modules\Shared\Actions\ClearUpload;
 use App\Modules\Shared\Actions\DiscardUpload;
 use App\Modules\Shared\Audit\Actor;
 use App\Modules\Shared\Capabilities\NeedsCapability;
-use App\Modules\Shared\Locks\LockUpload;
-use App\Modules\Shared\Uploads\Uploads;
-use App\Modules\Shared\Uploads\UploadStatus;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -29,7 +27,7 @@ final class StopProductImage extends ProductImageAction
 {
     public const AUDIT_ACTION = 'catalogue.product_photo_stopped';
 
-    public function __construct(private readonly Uploads $uploads, private readonly DiscardUpload $discard, private readonly ClearUpload $clear) {}
+    public function __construct(private readonly StagedUploads $staged, private readonly DiscardUpload $discard, private readonly ClearUpload $clear) {}
 
     /**
      * @return bool whether the photo was let go of now
@@ -47,15 +45,9 @@ final class StopProductImage extends ProductImageAction
                 return null;
             }
 
-            app(LockUpload::class)->handle($image->upload_id);
             $owner = Actor::staff((string) $actor->getKey());
-            $upload = $this->uploads->find($image->upload_id);
 
-            if ($upload === null || ! $upload->isOwnedBy($owner)) {
-                throw new ModelNotFoundException;
-            }
-
-            if ($upload->discarded || ! in_array($upload->status, [UploadStatus::Uploading, UploadStatus::Checking], true)) {
+            if (! $this->staged->lockToStop($image->upload_id, $owner)) {
                 return null;
             }
 

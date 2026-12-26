@@ -8,6 +8,7 @@ use App\Modules\Catalogue\Images\PhotoRefused;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Catalogue\Models\ProductImage;
 use App\Modules\Catalogue\StatusTables\ProductStatus;
+use App\Modules\Catalogue\Uploads\StagedUploads;
 use App\Modules\Shared\Actions\ClearUpload;
 use App\Modules\Shared\Actions\CompleteUpload;
 use App\Modules\Shared\Actions\SettleUpload;
@@ -19,7 +20,6 @@ use App\Modules\Shared\StatusTables\TransitionRefused;
 use App\Modules\Shared\Uploads\UploadRecord;
 use App\Modules\Shared\Uploads\Uploads;
 use App\Modules\Shared\Uploads\UploadStatus;
-use App\Modules\Shared\Uploads\UploadStorage;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -40,7 +40,7 @@ final class CompleteProductImage extends ProductImageAction
 
     public function __construct(
         private readonly Uploads $uploads,
-        private readonly UploadStorage $storage,
+        private readonly StagedUploads $staged,
         private readonly CompleteUpload $complete,
         private readonly SettleUpload $settle,
         private readonly ClearUpload $clear,
@@ -61,7 +61,7 @@ final class CompleteProductImage extends ProductImageAction
             return $upload->status;
         }
 
-        [$size, $tooBig] = $this->gather($upload);
+        [$size, $tooBig] = $this->staged->gather($upload, self::MAX_BYTES) ?? throw new InvalidProductDetails(self::FIELD, self::NOT_ARRIVED);
 
         try {
             $settled = $this->transaction(function () use ($actor, $productId, $photoId, $size, $tooBig): UploadStatus {
@@ -118,40 +118,5 @@ final class CompleteProductImage extends ProductImageAction
         }
 
         return [$image, $upload];
-    }
-
-    /**
-     * Puts the parts in storage together; answers their size, and whether it is over the limit (then they are left apart).
-     *
-     * @return array{0: int, 1: bool}
-     */
-    private function gather(UploadRecord $upload): array
-    {
-        $parts = $upload->multipartId === null ? [] : $this->storage->parts($upload->storageKey, $upload->multipartId);
-
-        // Storage no longer knows the parts: an earlier completion put them together, and was cut off.
-        if ($parts === null) {
-            $size = $this->storage->size($upload->storageKey) ?? throw new InvalidProductDetails(self::FIELD, self::NOT_ARRIVED);
-
-            return [$size, $size > self::MAX_BYTES];
-        }
-
-        // A part missing, or numbered out of order: nothing is put together, and the parts can be sent again.
-        $numbers = array_column($parts, 'number');
-        sort($numbers);
-
-        if (count($parts) < $upload->partCount() || $numbers !== range(1, count($parts))) {
-            throw new InvalidProductDetails(self::FIELD, self::NOT_ARRIVED);
-        }
-
-        $size = array_sum(array_column($parts, 'size'));
-
-        if ($size > self::MAX_BYTES) {
-            return [$size, true];
-        }
-
-        $this->storage->complete($upload->storageKey, $upload->multipartId, $parts);
-
-        return [$size, false];
     }
 }

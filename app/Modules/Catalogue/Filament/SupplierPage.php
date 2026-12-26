@@ -5,7 +5,14 @@ namespace App\Modules\Catalogue\Filament;
 use App\Modules\Catalogue\Actions\ApproveSupplier;
 use App\Modules\Catalogue\Actions\ApproveSupplierWithReason;
 use App\Modules\Catalogue\Actions\EditSupplier;
+use App\Modules\Catalogue\Actions\StopSupplierPaper;
+use App\Modules\Catalogue\Actions\SupplierPaperAction;
+use App\Modules\Catalogue\Actions\WithdrawSupplierPaper;
 use App\Modules\Catalogue\Capabilities\CatalogueCapabilities;
+use App\Modules\Catalogue\Queries\ProductImageRow;
+use App\Modules\Catalogue\Queries\SupplierPaperRow;
+use App\Modules\Catalogue\Queries\SupplierPapers;
+use App\Modules\Catalogue\Queries\SupplierPaperUpload;
 use App\Modules\Catalogue\Queries\SupplierRecord;
 use App\Modules\Catalogue\Queries\Suppliers;
 use App\Modules\Shared\Audit\ActorNames;
@@ -27,6 +34,11 @@ use Livewire\Attributes\Locked;
  * One Supplier's page (FR-14, FR-81): Business details, Contacts and the
  * Agreement terms, each detail "Not stated" when missing; the Onboarding
  * checklist, each item Clear or Needs action in words; and History.
+ *
+ * Papers lists every version on file, each with its type, version, status
+ * and expiry in words, and opens it. Operations and Admins add a paper or a
+ * new version (sent by resources/console/papers.ts) and withdraw the current
+ * one with a reason; Finance opens them only.
  *
  * Operations and Admins edit the details, with a reason. Only an Admin
  * approves: "Approve the supplier" when every required item is Clear, and
@@ -122,6 +134,89 @@ final class SupplierPage extends Page
         }
 
         return $items;
+    }
+
+    /**
+     * The papers on file, for the panel's table.
+     *
+     * @return list<SupplierPaperRow>
+     */
+    public function papers(): array
+    {
+        return app(SupplierPapers::class)->onFile($this->supplier);
+    }
+
+    /**
+     * The papers on their way: for those who may add them.
+     *
+     * @return list<SupplierPaperUpload>
+     */
+    public function incomingPapers(): array
+    {
+        return $this->canRecord() ? app(SupplierPapers::class)->incoming($this->supplier) : [];
+    }
+
+    public function viewerId(): string
+    {
+        return (string) $this->actor()->getKey();
+    }
+
+    /** "Up to 20 MB. PDF, JPEG, PNG or HEIC." */
+    public function paperLimits(): string
+    {
+        return 'One file, up to '.ProductImageRow::sizeOf(SupplierPaperAction::MAX_BYTES).'. PDF, JPEG, PNG or HEIC. A PDF must not be locked with a password or against changes.';
+    }
+
+    /** "Stop" on an upload of one's own, or "Dismiss" on one that did not pass. */
+    public function stopPaper(string $paper): void
+    {
+        $label = $this->incomingLabel($paper);
+        $this->attempt(function () use ($paper, $label): void {
+            $stopped = app(StopSupplierPaper::class)->handle($this->actor(), $this->supplier, $paper);
+            $this->say($stopped
+                ? "{$label}: this upload is gone. Nothing on file was changed."
+                : "{$label}: it was already checked or removed. See the list of papers.");
+        });
+        $this->dispatch('paper-removed');
+    }
+
+    public function withdrawPaperAction(): Action
+    {
+        $row = fn (array $arguments): ?SupplierPaperRow => app(SupplierPapers::class)->find($this->supplier, (string) ($arguments['paper'] ?? ''));
+
+        return Action::make('withdrawPaper')
+            ->label('Withdraw…')
+            ->color('gray')
+            ->visible(fn (): bool => $this->canRecord())
+            ->modalHeading(fn (array $arguments): string => ($paper = $row($arguments)) === null ? 'Withdraw this paper?' : "Withdraw {$paper->label}, version {$paper->version}?")
+            ->modalDescription($this->willHappen([
+                'It reads Withdrawn, with your name, the time and your reason. It stays listed and can still be opened.',
+                'No older version comes back. The checklist may need action until a new version is uploaded.',
+                'The Supplier\'s approval does not change.',
+            ]))
+            ->modalWidth(Width::Large)
+            ->schema([$this->reasonField()])
+            ->modalSubmitActionLabel('Withdraw this paper')
+            ->modalCancelActionLabel('Cancel')
+            ->action(function (array $data, array $arguments) use ($row): void {
+                $this->attempt(function () use ($data, $arguments, $row): void {
+                    $paper = $row($arguments);
+                    app(WithdrawSupplierPaper::class)->handle($this->actor(), $this->supplier, (string) ($arguments['paper'] ?? ''), (string) ($data['reason'] ?? ''));
+                    $this->say("Withdrew {$paper?->label}, version {$paper?->version}.");
+                });
+                $this->dispatch('paper-removed');
+            });
+    }
+
+    private function incomingLabel(string $paper): string
+    {
+        foreach ($this->incomingPapers() as $row) {
+            if ($row->id === $paper) {
+                return $row->label;
+            }
+        }
+
+        return 'This paper';
     }
 
     protected function getHeaderActions(): array

@@ -5,7 +5,10 @@ namespace App\Modules\Catalogue\Queries;
 use App\Modules\Catalogue\Actions\SupplierAction;
 use App\Modules\Catalogue\Models\OnboardingChecklistItem;
 use App\Modules\Catalogue\Models\Supplier;
+use App\Modules\Catalogue\Models\SupplierPaper;
+use App\Modules\Catalogue\Papers\PaperDates;
 use App\Modules\Catalogue\StatusTables\SupplierStatus;
+use App\Modules\Shared\Contracts\Clock;
 use LogicException;
 
 /**
@@ -41,6 +44,8 @@ final class Suppliers
         self::APPROVED => 'Approved',
         self::NOT_APPROVED => 'Not approved',
     ];
+
+    public function __construct(private readonly Clock $clock) {}
 
     /**
      * Every Supplier the chip lets through, by legal name. Until Story 2.20,
@@ -78,7 +83,7 @@ final class Suppliers
     {
         $supplier = Supplier::query()->find($id);
 
-        return $supplier instanceof Supplier ? $this->record($supplier, SupplierChecklist::items()) : null;
+        return $supplier instanceof Supplier ? $this->record($supplier, SupplierChecklist::items(), SupplierPapers::currentOf([$supplier->id])) : null;
     }
 
     /**
@@ -142,13 +147,10 @@ final class Suppliers
     {
         $items = SupplierChecklist::items();
 
-        return Supplier::query()
-            ->orderByRaw('lower(legal_name)')
-            ->orderBy('id')
-            ->get()
-            ->map(fn (Supplier $supplier): SupplierRecord => $this->record($supplier, $items))
-            ->values()
-            ->all();
+        $suppliers = array_values(Supplier::query()->orderByRaw('lower(legal_name)')->orderBy('id')->get()->all());
+        $papers = SupplierPapers::currentOf(array_map(fn (Supplier $supplier): string => $supplier->id, $suppliers));
+
+        return array_map(fn (Supplier $supplier): SupplierRecord => $this->record($supplier, $items, $papers), $suppliers);
     }
 
     private static function passes(SupplierRecord $supplier, string $chip): bool
@@ -163,8 +165,9 @@ final class Suppliers
 
     /**
      * @param  list<OnboardingChecklistItem>  $items
+     * @param  array<string, list<SupplierPaper>>  $papers  Supplier id => its current papers
      */
-    private function record(Supplier $supplier, array $items): SupplierRecord
+    private function record(Supplier $supplier, array $items, array $papers): SupplierRecord
     {
         $details = [];
 
@@ -183,7 +186,7 @@ final class Suppliers
             $supplier->approved_at,
             $supplier->approval_reason,
             $this->productCount($supplier->id),
-            SupplierChecklist::evaluate($supplier, $items),
+            SupplierChecklist::evaluate($supplier, $items, $papers[$supplier->id] ?? [], PaperDates::current($this->clock)),
         );
     }
 }

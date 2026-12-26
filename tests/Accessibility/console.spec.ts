@@ -4,9 +4,10 @@ import { expectNoSidewaysScroll, expectNoViolations } from './checks';
 import { totp } from './totp';
 
 /*
- * The staff console's accessibility criteria (Stories 1.3 to 1.6 and 2.1 to 2.5),
+ * The staff console's accessibility criteria (Stories 1.3 to 1.6 and 2.1 to 2.6),
  * including the Staff page's dialogs, the Pricing and rules page's dialogs,
- * the Suppliers list and a Supplier's page with their dialogs, the Products
+ * the Suppliers list and a Supplier's page with their dialogs and its papers
+ * (sent to object storage and checked by the queue), the Products
  * list with its chips and search, and a Product's full-page form with its
  * error summary and draft, its "Before it can go live" checklist and its
  * lifecycle dialogs, its photos sent to object storage and checked by the queue,
@@ -648,7 +649,7 @@ test('the Suppliers pages as Admin: chips with counts, dialogs, the checklist in
         'Checklist',
     ]);
     await expect(page.getByRole('row', { name: /Brightwave Wholesale/ })).toContainText('Not approved');
-    await expect(page.getByRole('row', { name: /Northgate Distribution/ })).toContainText('5 of 5 clear');
+    await expect(page.getByRole('row', { name: /Northgate Distribution/ })).toContainText('8 of 8 clear');
     await expect(page.getByRole('row', { name: /Sentinel Imports/ })).toContainText('Approved with a reason');
     await expect(page.getByText('Only an Admin approves Suppliers or changes the checklist.')).toHaveCount(0);
     await expectNoViolations(page, 'the Suppliers list');
@@ -706,19 +707,19 @@ test('the Suppliers pages as Admin: chips with counts, dialogs, the checklist in
         'aria-current',
         'page',
     );
-    for (const section of ['Business details', 'Contacts', 'Agreement terms', 'Onboarding checklist']) {
+    for (const section of ['Business details', 'Contacts', 'Agreement terms', 'Papers', 'Onboarding checklist']) {
         await expect(page.getByRole('heading', { level: 2, name: section })).toBeVisible();
     }
 
     const checklist = page.getByRole('list', { name: 'Onboarding checklist' });
-    await expect(checklist.getByRole('listitem')).toHaveCount(5);
+    await expect(checklist.getByRole('listitem')).toHaveCount(10);
     await expect(checklist.getByRole('listitem').first()).toContainText('Business details');
     await expect(checklist.getByRole('listitem').first()).toContainText('Needs action');
     await expect(checklist.getByRole('listitem').nth(3)).toContainText('Clear · 14 days');
 
     const off = page.getByRole('button', { name: 'Approve the supplier' });
     await expect(off).toHaveAttribute('aria-disabled', 'true');
-    await expect(off).toHaveAccessibleDescription(/^Off because 3 required items need action:/);
+    await expect(off).toHaveAccessibleDescription(/^Off because 6 required items need action:/);
     await off.focus();
     expect(await focusRingWidth(page)).toBe('3px');
     await page.keyboard.press('Tab');
@@ -726,7 +727,7 @@ test('the Suppliers pages as Admin: chips with counts, dialogs, the checklist in
     const reason = page.locator('#supplier-approve-why');
     await reason.focus();
     await expect(reason).toBeFocused();
-    await expect(reason).toContainText('Off because 3 required items need action');
+    await expect(reason).toContainText('Off because 6 required items need action');
     await expectNoViolations(page, 'a Supplier with gaps');
 
     // Approve with a reason: an empty reason is refused beside the field; cancelled, nothing changes.
@@ -735,7 +736,7 @@ test('the Suppliers pages as Admin: chips with counts, dialogs, the checklist in
         dialog.getByRole('heading', { name: 'Approve Brightwave Wholesale Ltd with a reason?' }),
     ).toBeVisible();
     await expect(dialog.getByLabel('Reason')).toHaveAttribute('required', /.*/);
-    await expect(dialog).toContainText('Off because 3 required items need action');
+    await expect(dialog).toContainText('Off because 6 required items need action');
     await expectNoViolations(page, 'the approve with a reason dialog');
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -796,6 +797,124 @@ test('the Suppliers pages as Operations: add and edit, no approve or settings bu
     await expect(page.locator('main [disabled], main [aria-disabled="true"]')).toHaveCount(0);
     await expectNoViolations(page, 'a Supplier for Operations');
     await expectWorksAt200PercentZoom(page, 'a Supplier for Operations');
+});
+
+test("a Supplier's papers as Operations: added by keyboard, checked, replaced, refused, opened and withdrawn, each said in words, 200% zoom", async ({
+    page,
+}) => {
+    await waitForNextCode();
+    await firstStep(page, { email: operationsEmail, password: operationsPassword });
+    await page.getByRole('textbox', { name: 'Code from your authenticator app' }).fill(totp(operationsSecret));
+    await page.waitForURL('**/console/today');
+    await page.goto('/console/suppliers');
+
+    // The seeded Supplier: every version in words.
+    await page.getByRole('link', { name: 'Northgate Distribution Ltd' }).click();
+    await page.waitForURL('**/console/suppliers/*');
+    const panel = page.locator('[data-papers]');
+    const row = (name: RegExp): Locator => panel.getByRole('row', { name });
+    await expect(row(/^Signed supplier agreement .* Version 2 Current/)).toBeVisible();
+    await expect(row(/^Signed supplier agreement .* Version 1 Replaced by /)).toBeVisible();
+    await expect(row(/^CAC certificate Version 1 Current No expiry date PDF/)).toBeVisible();
+    await expectNoViolations(page, 'a Supplier with papers');
+    await expectWorksAt200PercentZoom(page, 'a Supplier with papers');
+
+    await page.goto('/console/suppliers');
+    await page.getByRole('link', { name: 'Brightwave Wholesale Ltd' }).click();
+    await page.waitForURL('**/console/suppliers/*');
+    await expect(panel.getByText('No papers on file yet.')).toBeVisible();
+    const status = panel.locator('[data-paper-status]');
+    const dialog = panel.getByRole('dialog');
+    const add = panel.getByRole('button', { name: 'Add a paper…' });
+    const checklist = page.getByRole('list', { name: 'Onboarding checklist' });
+    const letter = 'Authorised-distributor letter: Hikvision';
+    const pdf = { name: 'letter.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\n1 0 obj\n%%EOF\n') };
+
+    // The dialog, by keyboard; its refusals at the top and beside each field.
+    await add.focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByRole('heading', { name: 'Add a paper' })).toBeVisible();
+    await expect(dialog.getByLabel(/^Paper/)).toBeFocused();
+    expect(await focusRingWidth(page)).toBe('3px');
+    await expectNoViolations(page, 'the add a paper dialog');
+    await dialog.getByLabel(/^Paper/).selectOption({ label: 'Authorised-distributor letter' });
+    await dialog.getByRole('button', { name: 'Upload the paper' }).focus();
+    await page.keyboard.press('Enter');
+    const summary = dialog.getByRole('group', { name: 'Nothing was sent' });
+    await expect(summary).toBeFocused();
+    await expect(summary.getByRole('link')).toHaveText([
+        'Give this paper a name, such as its brand.',
+        'Enter the date this paper expires.',
+        'Choose the file.',
+    ]);
+    await expectErrorTiedToField(page, dialog.getByLabel(/^Name/), 'Give this paper a name, such as its brand.');
+    await expectErrorTiedToField(page, dialog.getByLabel(/^Expiry date/), 'Enter the date this paper expires.');
+    await expectErrorTiedToField(page, dialog.getByLabel(/^File/), 'Choose the file.');
+    await expectNoViolations(page, 'the add a paper dialog with errors');
+    await expectWorksAt200PercentZoom(page, 'the add a paper dialog');
+    await dialog.getByLabel(/^Name/).fill('Hikvision');
+    await dialog.getByLabel(/^Expiry date/).fill('2020-01-01');
+    await dialog.getByLabel(/^File/).setInputFiles(pdf);
+    await dialog.getByRole('button', { name: 'Upload the paper' }).click();
+    await expect(summary.getByRole('link')).toHaveText(['This paper has already expired.']);
+
+    // Sent, checked and on file, each announced; focus is back on the button.
+    await dialog.getByLabel(/^Expiry date/).fill('2099-06-18');
+    await dialog.getByRole('button', { name: 'Upload the paper' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(add).toBeFocused();
+    await expect(status).toHaveText(`${letter}: Checked. Version 1 is on file.`);
+    await expect(row(/Hikvision Version 1 Current 18 Jun 2099 PDF/)).toBeVisible();
+    await expect(checklist.getByRole('listitem').nth(9)).toContainText('Clear · expires 18 Jun 2099');
+
+    // A new version, from the row; the one before is Replaced.
+    await row(/Hikvision Version 1/)
+        .getByRole('button', { name: `New version… of ${letter}` })
+        .click();
+    await expect(dialog.getByRole('heading', { name: `Upload a new version of ${letter}` })).toBeVisible();
+    await expect(dialog.getByLabel(/^Name/)).toHaveValue('Hikvision');
+    await expect(dialog.getByLabel(/^Name/)).toBeDisabled();
+    await dialog.getByLabel(/^Expiry date/).fill('2099-07-01');
+    await dialog.getByLabel(/^File/).setInputFiles(pdf);
+    await dialog.getByRole('button', { name: 'Upload the paper' }).click();
+    await expect(status).toHaveText(`${letter}: Checked. Version 2 is on file.`);
+    await expect(row(/Hikvision Version 1 Replaced by Chika Operations/)).toBeVisible();
+
+    // A bad file: refused in one sentence, and dismissed.
+    await add.click();
+    await dialog.getByLabel(/^Paper/).selectOption({ label: 'CAC certificate' });
+    await dialog.getByLabel(/^File/).setInputFiles({ ...pdf, name: 'cac.pdf', buffer: Buffer.from('not a paper') });
+    await dialog.getByRole('button', { name: 'Upload the paper' }).click();
+    await expect(status).toHaveText(
+        'CAC certificate: This file cannot be kept as a paper. Use a PDF, JPEG, PNG or HEIC.',
+    );
+    await expectNoViolations(page, 'a paper refused');
+    await panel.getByRole('button', { name: 'Dismiss CAC certificate' }).click();
+    await expect(panel.locator('[data-paper-id]')).toHaveCount(0);
+    await expect(page.locator('#supplier-papers-heading')).toBeFocused();
+
+    // Opens in a new tab, from storage.
+    const link = row(/Hikvision Version 2/).getByRole('link', { name: `Open ${letter}, version 2, in a new tab` });
+    const opened = await page.request.get((await link.getAttribute('href')) ?? '');
+    expect(opened.status()).toBe(200);
+    expect(opened.headers()['content-type']).toBe('application/pdf');
+    expect((await opened.body()).equals(pdf.buffer)).toBe(true);
+
+    // Withdrawn with a reason: it stays listed, and its item needs action.
+    const modal = page.locator('.fi-modal-open .fi-modal-window');
+    await row(/Hikvision Version 2/)
+        .getByRole('button', { name: /^Withdraw/ })
+        .click();
+    await expect(modal.getByRole('heading', { name: `Withdraw ${letter}, version 2?` })).toBeVisible();
+    await expectNoViolations(page, 'the withdraw dialog');
+    await modal.getByLabel('Reason').fill('Checked by the accessibility run');
+    await modal.getByRole('button', { name: 'Withdraw this paper' }).click();
+    await expect(row(/Hikvision Version 2 Withdrawn by Chika Operations/)).toContainText(
+        'Checked by the accessibility run',
+    );
+    await expect(checklist.getByRole('listitem').nth(9)).toContainText('Needs action: not on file');
+    await expect(page.locator('#supplier-papers-heading')).toBeFocused();
+    await expectNoViolations(page, 'a Supplier with a withdrawn paper');
 });
 
 test('the Products pages as Operations: chips and search, the checklist in words, the off button and its reason, a reason dialog, the full-page form, the error summary, 200% zoom, and a draft kept when the session ends', async ({

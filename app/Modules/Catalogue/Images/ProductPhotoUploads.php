@@ -17,6 +17,9 @@ final class ProductPhotoUploads implements UploadOwner
         $this->abandon->handle($uploadId);
     }
 
+    /** Nothing: a photo's sizes are kept by their hash, and another photo may share them. */
+    public function takeBack(string $uploadId): void {}
+
     public function check(string $uploadId): void
     {
         CheckProductPhoto::dispatch($uploadId)->afterCommit();
