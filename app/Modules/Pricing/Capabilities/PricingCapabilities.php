@@ -18,9 +18,21 @@ final class PricingCapabilities
     /** Opening the Pricing and rules page, read-only: Finance and Operations see what Admin set. */
     public const VIEW_RULES = 'pricing.rules.view';
 
+    /** Setting the Platform Rate and reconfirming it each day: Finance and Admins. */
+    public const SET_RATE = 'pricing.platform_rate.set';
+
+    /** Setting a Platform Rate that moves more than 10%, with a reason: Admins only. */
+    public const OVERRIDE_RATE = 'pricing.platform_rate.override';
+
+    /** Opening the Platform Rate page: Finance, and Operations read-only. */
+    public const VIEW_RATE = 'pricing.platform_rate.view';
+
     public static function declareIn(CapabilityDeclarations $declarations): void
     {
         $declarations->declare(self::MANAGE_RULES, 'Changing markups and the margin floor');
         $declarations->declare(self::VIEW_RULES, 'The Pricing and rules page', CapabilityGroup::Finance, CapabilityGroup::Operations);
+        $declarations->declare(self::SET_RATE, 'Setting and reconfirming the Platform Rate', CapabilityGroup::Finance);
+        $declarations->declare(self::OVERRIDE_RATE, 'Overriding the 10% check on the Platform Rate');
+        $declarations->declare(self::VIEW_RATE, 'The Platform Rate page', CapabilityGroup::Finance, CapabilityGroup::Operations);
     }
 }

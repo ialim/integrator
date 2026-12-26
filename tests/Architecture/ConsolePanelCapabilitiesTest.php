@@ -4,6 +4,7 @@ use App\Modules\Catalogue\Filament\ProductPage;
 use App\Modules\Catalogue\Filament\ProductsPage;
 use App\Modules\Catalogue\Filament\SupplierPage;
 use App\Modules\Catalogue\Filament\SuppliersPage;
+use App\Modules\Pricing\Filament\PlatformRatePage;
 use App\Modules\Pricing\Filament\PricingAndRules;
 use App\Modules\Shared\Capabilities\NeedsCapability;
 use App\Modules\Shared\Capabilities\NeedsNoCapability;
@@ -94,6 +95,7 @@ it('walks the Staff page, Today, sign-in and invitation pages, and the pages oth
         ->toContain(AcceptInvitationPage::class)
         ->toContain(ListStaff::class)
         ->toContain(PricingAndRules::class)
+        ->toContain(PlatformRatePage::class)
         ->toContain(SuppliersPage::class)
         ->toContain(SupplierPage::class)
         ->toContain(ProductsPage::class)

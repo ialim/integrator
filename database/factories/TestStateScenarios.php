@@ -5,6 +5,7 @@ namespace Database\Factories;
 use Database\Factories\Catalogue\ProductRangesScenario;
 use Database\Factories\Catalogue\ProductsScenario;
 use Database\Factories\Catalogue\SuppliersScenario;
+use Database\Factories\Pricing\PlatformRateScenario;
 use Database\Factories\Staff\ActiveFinanceScenario;
 use Database\Factories\Staff\ActiveOperationsScenario;
 use Database\Factories\Staff\FirstAdminScenario;
@@ -31,6 +32,7 @@ final class TestStateScenarios
             'product-ranges' => ProductRangesScenario::class,
             'suppliers' => SuppliersScenario::class,
             'products' => ProductsScenario::class,
+            'platform-rate' => PlatformRateScenario::class,
         ];
     }
 }

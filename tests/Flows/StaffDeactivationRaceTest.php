@@ -9,16 +9,15 @@ use App\Modules\Staff\Models\StaffMember;
 use App\Modules\Staff\Models\StaffRole;
 use App\Modules\Staff\StatusTables\StaffAccountStatus;
 use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Foundation\Testing\RefreshDatabaseState;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\CommittedDatabase;
 use Tests\Support\StaffConsole;
 
 /*
  * Two Admins deactivate the same account at the same moment, in two real
  * processes with their own database connections. No RefreshDatabase: each
- * racer must commit, so this test cleans up after itself, and leaves the
- * committed audit rows to the next fresh migration.
+ * racer must commit, so {@see CommittedDatabase} gives each test a freshly
+ * migrated database.
  */
 
 function raceConnection(): PDO
@@ -32,17 +31,6 @@ function raceConnection(): PDO
     );
 
     return $pdo;
-}
-
-/**
- * The audit trail refuses TRUNCATE (Story 1.6), so its committed rows stay;
- * the database is marked for a fresh migration instead, which the next test
- * runs before it starts.
- */
-function cleanRaceTables(): void
-{
-    DB::statement('TRUNCATE staff_sessions, notification_deliveries, outbox_events, staff_members CASCADE');
-    RefreshDatabaseState::$migrated = false;
 }
 
 /**
@@ -79,18 +67,12 @@ beforeEach(function () {
         $this->markTestSkipped('The race needs pcntl, which the Docker image and CI have.');
     }
 
-    if (! RefreshDatabaseState::$migrated) {
-        Artisan::call('migrate:fresh');
-        RefreshDatabaseState::$migrated = true;
-    }
-
-    cleanRaceTables();
+    CommittedDatabase::claim();
     app(Clock::class)->set('2026-11-03T13:05:00Z');
 });
 
 afterEach(function () {
-    DB::reconnect();
-    cleanRaceTables();
+    CommittedDatabase::release();
     app(Clock::class)->reset();
 });
 

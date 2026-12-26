@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Pricing\Actions\OverridePlatformRate;
 use App\Modules\Shared\Actions\SealAuditEntries;
 use App\Modules\Shared\Actions\WriteAuditEntry;
 use App\Modules\Shared\Audit\Actor;
@@ -12,6 +13,7 @@ use App\Modules\Staff\Capabilities\StaffCapabilities;
 use App\Modules\Staff\Filament\Pages\AuditTrail;
 use App\Modules\Staff\Filament\StaffResource\ListStaff;
 use App\Modules\Staff\Models\StaffRole;
+use Database\Factories\Pricing\PlatformRateFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
@@ -72,6 +74,16 @@ it('shows an Admin the latest rows newest first, names for staff actors, in the 
     // Names show for staff actors: the founder created Bola's account.
     expect($html)->toMatch('/Ada Founder<\/td>\s*<td>Account created/');
     expect($member->id)->not->toBeEmpty();
+});
+
+it('names the Platform Rate and marks an override of it', function () {
+    $founder = StaffConsole::admin();
+    $rate = PlatformRateFactory::new()->create(['actor' => $founder]);
+    app(OverridePlatformRate::class)->handle($founder, '13,680.00', 'Central bank notice', '0', 'The naira was re-based', $rate->versionId);
+    StaffConsole::signIn($this, $founder);
+
+    $this->get('/console/audit-trail')->assertOk()
+        ->assertSeeInOrder(['Platform rate overridden', 'Platform Rate: ', 'Rate: from 1350.00 to 13680.00', 'Override: yes', 'Platform rate set']);
 });
 
 it('refuses the Audit trail page to Finance and Operations on the server, naming who can, inside the console shell', function (StaffRole $role) {

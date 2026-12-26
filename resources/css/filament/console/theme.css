@@ -802,6 +802,18 @@ h3,
     font-variant-numeric: tabular-nums;
 }
 
+/* The Platform Rate page: the rate in force, and typed words that break before they widen the page */
+
+.console-rate {
+    font-family: var(--ledger-font-serif);
+    font-size: var(--ledger-text-title-screen);
+    font-weight: 700;
+}
+
+.console-breaks {
+    overflow-wrap: anywhere;
+}
+
 /* Filter chips with counts (the Suppliers list; shared::filter-chips) */
 
 .console-chips {

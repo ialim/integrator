@@ -4,8 +4,9 @@ import { expectNoSidewaysScroll, expectNoViolations } from './checks';
 import { totp } from './totp';
 
 /*
- * The staff console's accessibility criteria (Stories 1.3 to 1.6 and 2.1 to 2.6),
+ * The staff console's accessibility criteria (Stories 1.3 to 1.6 and 2.1 to 2.7),
  * including the Staff page's dialogs, the Pricing and rules page's dialogs,
+ * the Platform Rate page with its dialogs and its reconfirmation,
  * the Suppliers list and a Supplier's page with their dialogs and its papers
  * (sent to object storage and checked by the queue), the Products
  * list with its chips and search, and a Product's full-page form with its
@@ -16,13 +17,14 @@ import { totp } from './totp';
  * Operations account, one active Operations account with Support duties
  * Off, one active Finance account, two Product Ranges, three Suppliers and
  * four Products: a draft with gaps, an active one, a quarantined one and a
- * discontinued one (`app:seed-test-state first-admin invited-staff
- * active-operations active-finance product-ranges suppliers products`).
+ * discontinued one, and a Platform Rate last confirmed yesterday (`app:seed-test-state first-admin invited-staff
+ * active-operations active-finance product-ranges suppliers products platform-rate`).
  * The test values match database/factories/Staff/FirstAdminFactory.php,
  * StaffAccountFactory.php, InvitedStaffScenario.php,
  * ActiveOperationsScenario.php, ActiveFinanceScenario.php and
  * database/factories/Catalogue/ProductRangesScenario.php,
- * SuppliersScenario.php and ProductsScenario.php.
+ * SuppliersScenario.php and ProductsScenario.php, and
+ * database/factories/Pricing/PlatformRateScenario.php.
  */
 const email = process.env.A11Y_STAFF_EMAIL ?? 'founder@example.test';
 const password = process.env.A11Y_STAFF_PASSWORD ?? 'ledger-test-password';
@@ -576,6 +578,132 @@ test('the Pricing and rules page: Rules group, the caption, the floor, dialogs w
     await expectWorksAt200PercentZoom(page, 'the Pricing and rules page');
 });
 
+test('the Platform Rate page: the rate and history, every refusal announced and tied to its field, the override, one press to reconfirm, 200% zoom', async ({
+    page,
+}) => {
+    await waitForNextCode();
+    await firstStep(page);
+    await page.getByRole('textbox', { name: 'Code from your authenticator app' }).fill(totp(secret));
+    await page.waitForURL('**/console/today');
+
+    await page.goto('/console/platform-rate');
+    await expectOneTopHeading(page);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Platform Rate');
+    await expect(railList(page, 'Money').getByRole('link', { name: 'Platform Rate' })).toHaveAttribute(
+        'aria-current',
+        'page',
+    );
+    await expect(page.locator('[data-rate]')).toHaveText('₦1,368.00 to the dollar');
+
+    const history = page.getByRole('table');
+    await expect(history.locator('caption')).toContainText('newest first');
+    await expect(history.getByRole('columnheader')).toHaveText([
+        'When',
+        'By',
+        'What',
+        'Rate',
+        'Change',
+        'Source and spread',
+        'Reason',
+    ]);
+    await expect(history.locator('tbody tr')).toHaveCount(3);
+    await expect(history.locator('tbody tr').first()).toContainText('Reconfirmed');
+    await expect(history.locator('tbody tr').nth(1)).toContainText('+₦18.00, +1.33%');
+    await expect(page.getByRole('button', { name: /^(Edit|Delete)/ })).toHaveCount(0);
+    await expectNoViolations(page, 'the Platform Rate page');
+    await expectWorksAt200PercentZoom(page, 'the Platform Rate page');
+
+    // The change dialog, by keyboard. Sent empty, it lists every refusal at its top, where focus goes.
+    const change = page.getByRole('button', { name: 'Change the rate…' });
+    const dialog = page.locator('.fi-modal-open .fi-modal-window');
+    await change.focus();
+    expect(await focusRingWidth(page)).toBe('3px');
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByRole('heading', { name: 'Change the Platform Rate' })).toBeVisible();
+    await expectNoViolations(page, 'the change rate dialog');
+    await dialog.getByRole('button', { name: 'Save the rate' }).focus();
+    await page.keyboard.press('Enter');
+    const summary = dialog.locator('[data-error-summary]');
+    await expect(summary).toContainText('There are 4 problems. Nothing was saved.');
+    await expect(summary).toBeFocused();
+    const rate = dialog.getByLabel('New rate, naira to one US dollar');
+    await expectErrorTiedToField(page, rate, 'Enter the rate in naira to one US dollar');
+    await expectErrorTiedToField(page, dialog.getByLabel('Where it comes from'), 'Say where the rate comes from');
+    await expectErrorTiedToField(page, dialog.getByLabel('Spread, in naira'), 'Enter 0 when there is none');
+    await expectErrorTiedToField(page, dialog.getByLabel('Reason'), 'Give a reason for the change.');
+    await summary.getByRole('link', { name: /^Enter the rate/ }).press('Enter');
+    await expect(rate).toBeFocused();
+    await expectNoViolations(page, 'the change rate dialog with errors');
+    await expectWorksAt200PercentZoom(page, 'the change rate dialog with errors');
+
+    // Above 3%: a second person, for an Admin too. The refusal takes focus again.
+    await rate.fill('1,414.50');
+    await dialog.getByLabel('Where it comes from').fill("Our bank's dollar rate at 10:45 am");
+    await dialog.getByLabel('Spread, in naira').fill('6.00');
+    await dialog.getByLabel('Reason').fill('The bank moved');
+    await rate.press('Enter');
+    await expect(summary).toContainText('Above 3% a second person is needed.');
+    await expect(summary).toBeFocused();
+    await expectErrorTiedToField(page, rate, 'is 3.4% above ₦1,368.00');
+
+    // Above 10%: an Admin is asked to override with a reason; going back keeps what was typed.
+    await rate.fill('13,680');
+    await rate.press('Enter');
+    await expect(
+        dialog.getByRole('heading', { name: 'Override the check and set ₦13,680.00 to the dollar?' }),
+    ).toBeVisible();
+    await expect(dialog).toContainText('is 900% above ₦1,368.00');
+    await expect
+        .poll(() => page.evaluate(() => document.activeElement?.closest('.fi-modal-window')?.textContent ?? ''))
+        .toContain('Override the check');
+    await expectNoViolations(page, 'the override dialog');
+    await dialog.getByLabel('Reason for the override').fill('');
+    await dialog.getByRole('button', { name: 'Override and set the rate' }).click();
+    await expect(summary).toContainText('There is 1 problem. Nothing was saved.');
+    await expect(summary).toBeFocused();
+    await expectErrorTiedToField(
+        page,
+        dialog.getByLabel('Reason for the override'),
+        'Give a reason for the change. It is kept on record',
+    );
+    await expectNoViolations(page, 'the override dialog with an error');
+    await expectWorksAt200PercentZoom(page, 'the override dialog with an error');
+    await dialog.getByRole('button', { name: 'Go back' }).click();
+    await expect(dialog.getByRole('heading', { name: 'Change the Platform Rate' })).toBeVisible();
+    await expect(rate).toHaveValue('13,680');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('[data-rate]')).toHaveText('₦1,368.00 to the dollar');
+
+    // Reconfirm: one press, announced; focus stays on the button, now off, and its reason is read with it.
+    const reconfirm = page.getByRole('button', { name: 'Reconfirm the rate' });
+    await expect(reconfirm).not.toHaveAttribute('aria-disabled', /.*/);
+    await reconfirm.focus();
+    expect(await focusRingWidth(page)).toBe('3px');
+    await page.keyboard.press('Enter');
+    const status = page.locator('main').getByRole('status');
+    await expect(status.filter({ hasText: 'Reconfirmed the rate for today' })).toBeVisible();
+    await expect(reconfirm).toHaveAttribute('aria-disabled', 'true');
+    await expect(reconfirm).toHaveAccessibleDescription(/^Off because the rate was reconfirmed today at .+ by Ada F\./);
+    await expect(reconfirm).toBeFocused();
+    await expect(history.locator('tbody tr')).toHaveCount(4);
+    await page.locator('#platform-rate-off-why').focus();
+    await expect(page.locator('#platform-rate-off-why')).toBeFocused();
+    await expectNoViolations(page, 'the Platform Rate page, reconfirmed');
+
+    // A small change is in force at once, and announced.
+    await change.click();
+    await rate.fill('1,370');
+    await dialog.getByLabel('Where it comes from').fill("Our bank's dollar rate at 11:00 am");
+    await dialog.getByLabel('Spread, in naira').fill('0');
+    await dialog.getByLabel('Reason').fill('A small move');
+    await dialog.getByRole('button', { name: 'Save the rate' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(status.filter({ hasText: 'The Platform Rate is now ₦1,370.00 to the dollar.' })).toBeVisible();
+    await expect(history.locator('tbody tr').first()).toContainText('+₦2.00, +0.15%');
+    await expectWorksAt200PercentZoom(page, 'the Platform Rate page, reconfirmed');
+});
+
 test('Operations: a rail of its own groups only, and the Staff page refused in words naming who can', async ({
     page,
 }) => {
@@ -625,6 +753,17 @@ test('Operations: a rail of its own groups only, and the Staff page refused in w
     await expect(page.locator('main [disabled]')).toHaveCount(0);
     await expectNoViolations(page, 'the read-only Pricing and rules page');
     await expectWorksAt200PercentZoom(page, 'the read-only Pricing and rules page');
+
+    // The Platform Rate page opens read-only too.
+    await page.goto('/console/platform-rate');
+    await expect(railList(page, 'Money').getByRole('link', { name: 'Platform Rate' })).toHaveAttribute(
+        'aria-current',
+        'page',
+    );
+    await expect(page.locator('[data-rate]')).toContainText('to the dollar');
+    await expect(page.getByText('Set by Finance or an Admin. Only they can change or reconfirm it.')).toBeVisible();
+    await expect(page.getByRole('button', { name: /^(Reconfirm|Change|Set)/ })).toHaveCount(0);
+    await expectNoViolations(page, 'the read-only Platform Rate page');
 });
 
 test('the Suppliers pages as Admin: chips with counts, dialogs, the checklist in words, the dashed button and its reason, 200% zoom', async ({

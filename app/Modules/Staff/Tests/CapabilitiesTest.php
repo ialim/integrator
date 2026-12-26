@@ -142,7 +142,7 @@ it('shows Finance only its own groups: Queues with Today, marked as the current 
 
     $html = $this->get('/console/today')->assertOk()->getContent();
 
-    expect(railGroupLabels($html))->toBe(['Queues', 'Catalogue', 'Rules'])
+    expect(railGroupLabels($html))->toBe(['Queues', 'Money', 'Catalogue', 'Rules'])
         ->and($html)->not->toContain('href="'.url('/console/staff').'"')
         ->and($html)->toMatch('/<ul[^>]*aria-labelledby="(fi-sidebar-group-label-queues-[0-9a-f]{8})"/')
         ->and($html)->toMatch('/<span id="fi-sidebar-group-label-queues-[0-9a-f]{8}" class="fi-sidebar-group-label">\s*Queues\s*<\/span>/')
@@ -156,7 +156,7 @@ it('shows an Admin every group that has a page, People with Staff included, in r
 
     $html = $this->get('/console/today')->assertOk()->getContent();
 
-    expect(railGroupLabels($html))->toBe(['Queues', 'Catalogue', 'People', 'Rules', 'Watch'])
+    expect(railGroupLabels($html))->toBe(['Queues', 'Money', 'Catalogue', 'People', 'Rules', 'Watch'])
         ->and($html)->toContain('href="'.url('/console/staff').'"')
         ->and($html)->toMatch('/<ul[^>]*aria-labelledby="fi-sidebar-group-label-people-[0-9a-f]{8}"/');
 

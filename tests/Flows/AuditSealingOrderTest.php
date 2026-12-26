@@ -6,17 +6,15 @@ use App\Modules\Shared\Audit\Actor;
 use App\Modules\Shared\Contracts\Clock;
 use App\Modules\Shared\Queries\AuditChain;
 use App\Modules\Shared\Support\Id;
-use Illuminate\Foundation\Testing\RefreshDatabaseState;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\CommittedDatabase;
 
 /*
  * A lower audit sequence commits after a higher one, in two real processes
  * with their own database connections. The sealer must seal neither until
  * both are committed, then seal both in order, so the late commit never
- * slips behind the chain. No RefreshDatabase: each writer must commit. The
- * audit trail refuses TRUNCATE, so the database is marked for a fresh
- * migration afterwards instead.
+ * slips behind the chain. No RefreshDatabase: each writer must commit, so
+ * {@see CommittedDatabase} gives the test a freshly migrated database.
  */
 
 beforeEach(function () {
@@ -24,17 +22,13 @@ beforeEach(function () {
         $this->markTestSkipped('The commit-order case needs pcntl, which the Docker image and CI have.');
     }
 
-    if (! RefreshDatabaseState::$migrated) {
-        Artisan::call('migrate:fresh');
-        RefreshDatabaseState::$migrated = true;
-    }
+    CommittedDatabase::claim();
 
     app(Clock::class)->set('2026-11-09T09:00:00Z');
 });
 
 afterEach(function () {
-    DB::reconnect();
-    RefreshDatabaseState::$migrated = false;
+    CommittedDatabase::release();
     app(Clock::class)->reset();
 });
 

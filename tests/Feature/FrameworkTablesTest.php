@@ -21,7 +21,7 @@ it('creates the framework tables and each module\'s own tables when migrated', f
         'notification_deliveries', // Notifications
         'onboarding_checklist_items', // Catalogue
         'outbox_events', // Shared
-        'pricing_settings', // Pricing
+        'platform_rate_reconfirmations', 'platform_rate_versions', 'platform_rates', 'pricing_settings', // Pricing
         'product_images', 'product_ranges', 'products', // Catalogue
         'range_markups', // Pricing
         'sessions',

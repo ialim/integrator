@@ -5,7 +5,9 @@ use App\Modules\Catalogue\Queries\ProductRanges;
 use App\Modules\Catalogue\Queries\Products;
 use App\Modules\Catalogue\Queries\SupplierPapers;
 use App\Modules\Catalogue\Queries\Suppliers;
+use App\Modules\Pricing\Queries\PlatformRates;
 use App\Modules\Pricing\Queries\PricingRules;
+use App\Modules\Shared\Contracts\Clock;
 use App\Modules\Staff\Models\StaffMember;
 use App\Modules\Staff\Models\StaffRole;
 use App\Modules\Staff\StatusTables\StaffAccountStatus;
@@ -162,4 +164,22 @@ it('seeds four Products through Actions: a draft with gaps, an active one, a qua
     // Seeding again adds nothing.
     $this->artisan('app:seed-test-state', ['scenarios' => ['products']])->assertSuccessful();
     expect(app(Products::class)->list())->toHaveCount(4);
+});
+
+it('seeds a Platform Rate with a short history through Actions, still to be reconfirmed today', function () {
+    app(Clock::class)->set('2026-12-26T09:00:00Z');
+    $this->artisan('app:seed-test-state', ['scenarios' => ['first-admin', 'active-finance', 'platform-rate']])->assertSuccessful();
+    $rate = app(PlatformRates::class)->inForce();
+
+    expect(app(Clock::class)->now()->toIso8601ZuluString())->toBe('2026-12-26T09:00:00Z')
+        ->and($rate?->words())->toBe('₦1,368.00 to the dollar')
+        ->and($rate?->isConfirmedToday)->toBeFalse()
+        ->and(array_map(fn ($line) => "{$line->when} {$line->who} {$line->what}", app(PlatformRates::class)->history(10)))->toBe([
+            'Fri 25 Dec, 10:00 am Dayo F. Reconfirmed', 'Thu 24 Dec, 10:00 am Dayo F. Changed', 'Wed 23 Dec, 10:00 am Dayo F. First rate',
+        ]);
+
+    // Seeding again adds nothing.
+    $this->artisan('app:seed-test-state', ['scenarios' => ['platform-rate']])->assertSuccessful();
+    expect(app(PlatformRates::class)->historyCount())->toBe(3);
+    app(Clock::class)->reset();
 });

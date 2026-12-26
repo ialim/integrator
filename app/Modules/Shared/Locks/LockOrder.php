@@ -17,6 +17,8 @@ final class LockOrder
         'product_range',
         // Pricing: the margin floor and later settings.
         'pricing_setting',
+        // Pricing: the Platform Rate's one row, and with it the version in force.
+        'platform_rate',
         // Catalogue: a Supplier, then the onboarding checklist's settings it is approved against.
         'supplier',
         'onboarding_setting',

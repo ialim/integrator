@@ -3,6 +3,7 @@
 namespace App\Modules\Pricing\Providers;
 
 use App\Modules\Pricing\Capabilities\PricingCapabilities;
+use App\Modules\Pricing\Filament\PlatformRatePage;
 use App\Modules\Pricing\Filament\PricingAndRules;
 use App\Modules\Shared\Capabilities\CapabilityDeclarations;
 use App\Modules\Shared\Filament\ConsoleRail;
@@ -17,10 +18,10 @@ final class PricingServiceProvider extends ServiceProvider
             PricingCapabilities::declareIn($declarations);
         });
 
-        // The Pricing and rules page joins the staff console only; Filament appends it to Staff's own pages.
+        // The Pricing and rules and the Platform Rate pages join the staff console only; Filament appends it to Staff's own pages.
         Panel::configureUsing(function (Panel $panel): void {
             if ($panel->getId() === ConsoleRail::PANEL) {
-                $panel->pages([PricingAndRules::class]);
+                $panel->pages([PricingAndRules::class, PlatformRatePage::class]);
             }
         });
     }
