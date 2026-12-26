@@ -2,9 +2,11 @@
 
 namespace App\Modules\Pricing\Providers;
 
+use App\Modules\Pricing\Approvals\PlatformRateChange;
 use App\Modules\Pricing\Capabilities\PricingCapabilities;
 use App\Modules\Pricing\Filament\PlatformRatePage;
 use App\Modules\Pricing\Filament\PricingAndRules;
+use App\Modules\Shared\Approvals\TwoPersonChanges;
 use App\Modules\Shared\Capabilities\CapabilityDeclarations;
 use App\Modules\Shared\Filament\ConsoleRail;
 use Filament\Panel;
@@ -16,6 +18,11 @@ final class PricingServiceProvider extends ServiceProvider
     {
         $this->callAfterResolving(CapabilityDeclarations::class, function (CapabilityDeclarations $declarations): void {
             PricingCapabilities::declareIn($declarations);
+        });
+
+        // A Platform Rate change above 3% waits on Staff's Approvals page (AD-23).
+        $this->callAfterResolving(TwoPersonChanges::class, function (TwoPersonChanges $changes): void {
+            $changes->declare(PlatformRateChange::KIND, PlatformRateChange::class);
         });
 
         // The Pricing and rules and the Platform Rate pages join the staff console only; Filament appends it to Staff's own pages.

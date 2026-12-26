@@ -5,11 +5,13 @@ use App\Modules\Catalogue\Queries\ProductRanges;
 use App\Modules\Catalogue\Queries\Products;
 use App\Modules\Catalogue\Queries\SupplierPapers;
 use App\Modules\Catalogue\Queries\Suppliers;
+use App\Modules\Pricing\Approvals\PlatformRateChange;
 use App\Modules\Pricing\Queries\PlatformRates;
 use App\Modules\Pricing\Queries\PricingRules;
 use App\Modules\Shared\Contracts\Clock;
 use App\Modules\Staff\Models\StaffMember;
 use App\Modules\Staff\Models\StaffRole;
+use App\Modules\Staff\Queries\PendingApprovals;
 use App\Modules\Staff\StatusTables\StaffAccountStatus;
 use Database\Factories\ActionFactory;
 use Database\Factories\Catalogue\ProductRangesScenario;
@@ -181,5 +183,21 @@ it('seeds a Platform Rate with a short history through Actions, still to be reco
     // Seeding again adds nothing.
     $this->artisan('app:seed-test-state', ['scenarios' => ['platform-rate']])->assertSuccessful();
     expect(app(PlatformRates::class)->historyCount())->toBe(3);
+    app(Clock::class)->reset();
+});
+
+it('seeds a rate change waiting for a second person, asked by Finance', function () {
+    app(Clock::class)->set('2026-12-26T09:00:00Z');
+    $waiting = fn () => app(PendingApprovals::class)->waitingAbout(PlatformRateChange::KIND, app(PlatformRates::class)->id());
+    $this->artisan('app:seed-test-state', ['scenarios' => ['first-admin', 'active-finance', 'platform-rate', 'rate-request']])->assertSuccessful();
+    $request = $waiting();
+
+    expect($request?->requestedByName)->toBe('Dayo F.')
+        ->and(app(PlatformRateChange::class)->describe((string) $request?->changeId)->title)->toBe('Platform Rate: ₦1,368.00 to ₦1,414.50')
+        ->and(app(PlatformRates::class)->inForce()?->words())->toBe('₦1,368.00 to the dollar');
+
+    // Seeding again adds nothing.
+    $this->artisan('app:seed-test-state', ['scenarios' => ['rate-request']])->assertSuccessful();
+    expect($waiting()?->id)->toBe($request?->id);
     app(Clock::class)->reset();
 });

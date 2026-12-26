@@ -19,11 +19,14 @@ final class PlatformRateInForce
         public readonly string $rate,
         public readonly string $source,
         public readonly string $spread,
+        public readonly CarbonImmutable $setAt,
         public readonly CarbonImmutable $lastConfirmedAt,
         public readonly string $lastConfirmedBy,
         public readonly bool $wasReconfirmed,
         public readonly bool $isConfirmedToday,
         public readonly CarbonImmutable $asOf,
+        /** The second person, when the last confirmation was a change they approved. */
+        public readonly ?string $approvedBy = null,
     ) {}
 
     public function kobo(): int
@@ -48,7 +51,7 @@ final class PlatformRateInForce
     {
         $what = $this->wasReconfirmed ? 'Reconfirmed' : 'Set';
 
-        return "{$what} on ".Format::dateTime($this->lastConfirmedAt, $this->asOf)." by {$this->lastConfirmedBy}";
+        return "{$what} on ".Format::dateTime($this->lastConfirmedAt, $this->asOf)." by {$this->confirmedBy()}";
     }
 
     /** "the rate was reconfirmed today at 8:55 am by Ngozi A." Only when it is confirmed today. */
@@ -58,7 +61,13 @@ final class PlatformRateInForce
 
         return $this->wasReconfirmed
             ? "the rate was reconfirmed today at {$at} by ".rtrim($this->lastConfirmedBy, '.').'.'
-            : "the rate was set today at {$at} by {$this->lastConfirmedBy}, which counts as today's reconfirmation.";
+            : "the rate was set today at {$at} by {$this->confirmedBy()}, which counts as today's reconfirmation.";
+    }
+
+    /** "Ngozi A.", or "Ngozi A., approved by Tolu K.". */
+    private function confirmedBy(): string
+    {
+        return $this->lastConfirmedBy.($this->approvedBy === null ? '' : ", approved by {$this->approvedBy}");
     }
 
     /** "Under 1 min old", "3 h 12 min old", "2 days old": since it was last set or reconfirmed. */

@@ -97,6 +97,7 @@ it('saves a small change at once, with the old rate, source, spread, reason, who
 
     expect($line->change)->toBe('+₦18.00, +1.33%')
         ->and($line->what)->toBe('Changed')
+        ->and($line->secondPerson)->toBe('Not needed')
         ->and($line->who)->toBe('Ngozi A.')
         ->and($line->when)->toBe('Sat 26 Dec, 10:00 am')
         ->and($line->spread)->toBe('₦6.00')
@@ -209,6 +210,7 @@ it('lets an Admin override the 10% check with a reason, marked in the history an
 
     expect($rate->rate)->toBe('13680.0000')
         ->and($line->what)->toBe('Changed by override')
+        ->and($line->secondPerson)->toBe("None: an Admin's override")
         ->and($line->change)->toBe('+₦12,312.00, +900%')
         ->and($entry?->action)->toBe('pricing.platform_rate_overridden')
         ->and($entry?->changes)->toMatchArray(['override' => true, 'reason' => 'The naira was re-based']);
@@ -382,6 +384,7 @@ it('reconfirms once a day, keeping the source and spread, and refuses a second s
         ->and($rate->confirmedWords())->toBe('Reconfirmed on Sat 26 Dec, 10:00 am by Ngozi A.')
         ->and($entry?->action)->toBe('pricing.platform_rate_reconfirmed')
         ->and($entry?->changes)->toEqual(['rate' => '1368.00', 'source' => 'Our bank, 8:40 am', 'spread' => '6.00'])
+        ->and($lines[0]->secondPerson)->toBe('Not needed')
         ->and(array_map(fn (PlatformRateLine $line): array => [$line->what, $line->change, $line->reason], $lines))->toBe([
             ['Reconfirmed', 'No change', null], ['First rate', 'None before it', 'The first rate'],
         ]);

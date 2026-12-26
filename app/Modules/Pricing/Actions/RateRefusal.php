@@ -11,6 +11,12 @@ enum RateRefusal
     /** Above 10%: only an Admin can override it. */
     case ProbableTypingError;
 
+    /** A request to a second person for a change of 3% or less. */
+    case NoSecondPersonNeeded;
+
+    /** Another change already waits for a second person. */
+    case RequestWaiting;
+
     /** An override of a change that is within 10%. */
     case NoOverrideNeeded;
 

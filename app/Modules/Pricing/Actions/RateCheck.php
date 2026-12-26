@@ -22,9 +22,9 @@ final class RateCheck
     /**
      * @param  string  $versionId  the version in force it was judged against
      * @param  int|null  $dayBeganAt  null when the day began with no rate
-     * @param  bool  $overriddenToday  whether that rate is today's override, which took the place of the day's first
+     * @param  DayStart  $dayStart  which rate that is
      */
-    public function __construct(public readonly string $versionId, int $inForce, ?int $dayBeganAt, int $to, private readonly bool $overriddenToday = false)
+    public function __construct(public readonly string $versionId, int $inForce, ?int $dayBeganAt, int $to, private readonly DayStart $dayStart = DayStart::RateBefore)
     {
         $fromInForce = new RateMove($inForce, $to);
         $onTheDay = $dayBeganAt === null ? $fromInForce : new RateMove($dayBeganAt, $to);
@@ -48,11 +48,7 @@ final class RateCheck
     {
         $limit = $this->isProbableTypingError() ? self::TYPING_ERROR_ABOVE : self::SECOND_PERSON_ABOVE;
 
-        return $this->move->sentence($limit).match (true) {
-            ! $this->isDaysTotal => ', the rate in force.',
-            $this->overriddenToday => ", the rate set by today's override. That is the day's total: every change since then counts.",
-            default => ", the rate the day began with. That is the day's total: every change made today counts.",
-        };
+        return $this->move->sentence($limit).', '.($this->isDaysTotal ? $this->dayStart->words() : 'the rate in force.');
     }
 
     /**

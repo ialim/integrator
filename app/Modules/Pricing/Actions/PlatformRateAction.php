@@ -2,6 +2,7 @@
 
 namespace App\Modules\Pricing\Actions;
 
+use App\Modules\Pricing\Approvals\PlatformRateChange;
 use App\Modules\Pricing\Locks\LockPlatformRate;
 use App\Modules\Pricing\Models\PlatformRate;
 use App\Modules\Pricing\Models\PlatformRateVersion;
@@ -9,13 +10,18 @@ use App\Modules\Pricing\Queries\PlatformRateInForce;
 use App\Modules\Pricing\Queries\PlatformRates;
 use App\Modules\Shared\Audit\Actor;
 use App\Modules\Shared\Contracts\Clock;
+use App\Modules\Shared\Formats\Format;
+use App\Modules\Staff\Actions\LapseApproval;
+use App\Modules\Staff\Locks\LockPendingApproval;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use LogicException;
 
 /**
  * What the Platform Rate Actions share: the lock on the rate's one row,
  * reading the typed figures with every refusal at once, the size of a change
- * against the rate in force and the day's first, and adding a version.
+ * against the rate in force and the day's first, and adding a version, which
+ * lapses any change still waiting for a second person.
  */
 abstract class PlatformRateAction extends PricingRuleAction
 {
@@ -36,6 +42,12 @@ abstract class PlatformRateAction extends PricingRuleAction
 
         // Read again: another change may have finished while this one waited.
         return PlatformRate::query()->findOrFail($id);
+    }
+
+    /** Any change of the rate that waits for a second person, locked; call it after lockRate(), before a rate or a request is added. */
+    protected function lockWaitingRequest(PlatformRate $row): void
+    {
+        app(LockPendingApproval::class)->waitingAbout(PlatformRateChange::KIND, $row->id);
     }
 
     /**
@@ -94,17 +106,29 @@ abstract class PlatformRateAction extends PricingRuleAction
             throw new InvalidRateDetails(['rate' => "The rate is already {$inForce->words()}. Use “Reconfirm the rate” to confirm it for the day."]);
         }
 
-        [$dayBeganAt, $overridden] = $this->dayBeganAt();
+        [$dayBeganAt, $dayStart] = $this->dayBeganAt();
 
-        return new RateCheck($inForce->versionId, $inForce->kobo(), $dayBeganAt, $to, $overridden);
+        return new RateCheck($inForce->versionId, $inForce->kobo(), $dayBeganAt, $to, $dayStart);
     }
 
     /**
-     * Adds the next version, puts it in force and audits it.
+     * @throws RateChangeRefused above 10%
+     */
+    protected function refuseTypingError(RateCheck $check): void
+    {
+        if ($check->isProbableTypingError()) {
+            throw new RateChangeRefused(RateRefusal::ProbableTypingError, "Nothing was changed: {$check->words()} Above ".RateCheck::TYPING_ERROR_ABOVE.'% is refused as a probable typing error. If the figure is right, an Admin can override this with a reason.', $check);
+        }
+    }
+
+    /**
+     * Adds the next version, puts it in force and audits it. A change that
+     * waits for a second person was asked against the old rate, so it lapses.
      *
      * @param  array{rate: int, source: string, spread: int, reason: string}  $details
+     * @param  string|null  $askedBy  who asked, when $actor is the second person approving it
      */
-    protected function putInForce(Model $actor, PlatformRate $row, ?PlatformRateInForce $was, array $details, bool $isOverride, string $auditAction): PlatformRateInForce
+    protected function putInForce(Model $actor, PlatformRate $row, ?PlatformRateInForce $was, array $details, bool $isOverride, string $auditAction, ?string $askedBy = null): PlatformRateInForce
     {
         $version = new PlatformRateVersion;
         $version->forceFill([
@@ -115,7 +139,8 @@ abstract class PlatformRateAction extends PricingRuleAction
             'spread' => Naira::stored($details['spread']),
             'reason' => $details['reason'],
             'is_override' => $isOverride,
-            'set_by' => (string) $actor->getKey(),
+            'set_by' => $askedBy ?? (string) $actor->getKey(),
+            'approved_by' => $askedBy === null ? null : (string) $actor->getKey(),
             'set_at' => $this->clock->now(),
         ])->save();
         $row->forceFill(['version_in_force_id' => $version->id])->save();
@@ -125,31 +150,35 @@ abstract class PlatformRateAction extends PricingRuleAction
             'source' => $details['source'],
             'spread' => Naira::plain($details['spread']),
             ...($isOverride ? ['override' => true] : []),
+            ...($askedBy === null ? [] : ['asked_by' => $askedBy]),
             'reason' => $details['reason'],
         ]);
+        app(LapseApproval::class)->handle($actor, PlatformRateChange::KIND, $row->id, 'Another rate went in force: '.Format::rate($details['rate']).'.');
 
         return $this->rates->inForce() ?? throw new LogicException('The Platform Rate just set is not in force.');
     }
 
     /**
-     * The rate today's changes are counted from, and whether it is an
-     * override: today's last override, or else the rate the Lagos day began
-     * with; null when it began with none.
+     * The rate today's changes are counted from, and which rate that is:
+     * today's last override or approved change, or else the rate the Lagos
+     * day began with; null when it began with none.
      *
-     * @return array{?int, bool}
+     * @return array{?int, DayStart}
      */
     private function dayBeganAt(): array
     {
         $midnight = PlatformRates::startOfDay($this->clock->now());
-        $override = PlatformRateVersion::query()->where('is_override', true)->where('set_at', '>=', $midnight)->orderByDesc('version')->value('rate');
+        $agreed = PlatformRateVersion::query()
+            ->where(fn (Builder $query) => $query->where('is_override', true)->orWhereNotNull('approved_by'))
+            ->where('set_at', '>=', $midnight)->orderByDesc('version')->first();
 
-        if ($override !== null) {
-            return [Naira::kobo((string) $override), true];
+        if ($agreed !== null) {
+            return [Naira::kobo($agreed->rate), $agreed->is_override ? DayStart::Override : DayStart::Approval];
         }
 
         $first = PlatformRateVersion::query()->where('set_at', '<', $midnight)->orderByDesc('version')->value('rate');
 
-        return [$first === null ? null : Naira::kobo((string) $first), false];
+        return [$first === null ? null : Naira::kobo((string) $first), DayStart::RateBefore];
     }
 
     private static function trimmed(string $typed): string

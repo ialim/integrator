@@ -18,7 +18,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $spread
  * @property string $reason
  * @property bool $is_override
- * @property string $set_by
+ * @property string $set_by who set it, or who asked for it when a second person approved it
+ * @property ?string $approved_by the second person, for a change that needed one
  * @property CarbonImmutable $set_at
  */
 final class PlatformRateVersion extends Model

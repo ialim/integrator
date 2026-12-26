@@ -16,8 +16,9 @@ use Illuminate\Database\Eloquent\Model;
  *
  * A change above 3%, on its own or on the day, is refused because it needs a
  * second person, and one above 10% as a probable typing error, for Finance
- * and Admin alike; {@see OverridePlatformRate} is an Admin's way past the
- * second. The first rate has nothing to compare with, so it is saved only
+ * and Admin alike; {@see RequestPlatformRateChange} asks for the second
+ * person, and {@see OverridePlatformRate} is an Admin's way past a probable
+ * typing error. A change that waits lapses when this one is in force. The first rate has nothing to compare with, so it is saved only
  * once the person has confirmed it, shown back in words.
  */
 #[NeedsCapability(PricingCapabilities::SET_RATE)]
@@ -37,6 +38,7 @@ final class SetPlatformRate extends PlatformRateAction
         return $this->transaction(function () use ($actor, $rate, $source, $spread, $reason, $firstRateConfirmed): PlatformRateInForce {
             $current = $this->lockActor($actor);
             $row = $this->lockRate();
+            $this->lockWaitingRequest($row);
             $details = $this->details($rate, $source, $spread, $reason);
             $inForce = $this->rates->inForce();
 
@@ -47,9 +49,7 @@ final class SetPlatformRate extends PlatformRateAction
             if ($inForce !== null) {
                 $check = $this->check($inForce, $details['rate']);
 
-                if ($check->isProbableTypingError()) {
-                    throw new RateChangeRefused(RateRefusal::ProbableTypingError, "Nothing was changed: {$check->words()} Above ".RateCheck::TYPING_ERROR_ABOVE.'% is refused as a probable typing error. If the figure is right, an Admin can override this with a reason.', $check);
-                }
+                $this->refuseTypingError($check);
 
                 if ($check->needsSecondPerson()) {
                     throw new RateChangeRefused(RateRefusal::NeedsSecondPerson, "Nothing was changed: {$check->words()} Above ".RateCheck::SECOND_PERSON_ABOVE.'% a second person is needed.', $check);

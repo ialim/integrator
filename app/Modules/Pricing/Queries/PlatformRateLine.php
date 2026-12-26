@@ -20,6 +20,8 @@ final class PlatformRateLine
         public readonly string $rate,
         /** "+₦18.00, +1.33%", "No change" */
         public readonly string $change,
+        /** "Tolu K.", "Not needed", "None: an Admin's override" */
+        public readonly string $secondPerson,
         public readonly string $source,
         /** "₦6.00" */
         public readonly string $spread,

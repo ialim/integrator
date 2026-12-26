@@ -25,17 +25,22 @@ final class AuditWords
         'range_markups' => 'Platform Markup',
         'pricing_settings' => 'Pricing setting',
         'platform_rates' => 'Platform Rate',
+        'pending_approvals' => 'Change that needs a second person',
         'suppliers' => 'Supplier',
         'onboarding_checklist_items' => 'Onboarding checklist item',
         'products' => 'Product',
         'supplier_costs' => 'Supplier Cost',
     ];
 
+    /** The change that names a staff member by id: who asked for what a second person decided. */
+    private const ASKED_BY = 'asked_by';
+
     public function __construct(private readonly ActorNames $actorNames) {}
 
     /**
      * Names of the staff members the entries mention, by id: actors, the
-     * people they acted for, and subjects that are staff accounts.
+     * people they acted for, who asked for a change a second person decided,
+     * and subjects that are staff accounts.
      *
      * @param  list<AuditEntry>  $entries
      * @return array<string, string>
@@ -55,6 +60,10 @@ final class AuditWords
 
             if ($entry->subjectId !== null) {
                 $ids[] = $entry->subjectId;
+            }
+
+            if (is_string($entry->changes[self::ASKED_BY] ?? null)) {
+                $ids[] = $entry->changes[self::ASKED_BY];
             }
         }
 
@@ -109,18 +118,21 @@ final class AuditWords
 
     /**
      * Each change in words: "Status: from invited to active", "Email: changed",
-     * "Reason: matching a competitor".
+     * "Reason: matching a competitor", "Asked by: Ngozi Ade".
      *
+     * @param  array<string, string>  $names
      * @return list<string>
      */
-    public function changes(AuditEntry $entry): array
+    public function changes(AuditEntry $entry, array $names): array
     {
         $lines = [];
 
         foreach ($entry->changes as $field => $change) {
             $label = Str::ucfirst(str_replace('_', ' ', (string) $field));
 
-            if (is_array($change) && array_key_exists('from', $change) && array_key_exists('to', $change)) {
+            if ($field === self::ASKED_BY && is_string($change)) {
+                $lines[] = "{$label}: ".($names[$change] ?? $change);
+            } elseif (is_array($change) && array_key_exists('from', $change) && array_key_exists('to', $change)) {
                 $lines[] = "{$label}: from {$this->value($change['from'])} to {$this->value($change['to'])}";
             } elseif ($change === PersonalFields::CHANGED) {
                 $lines[] = "{$label}: changed";

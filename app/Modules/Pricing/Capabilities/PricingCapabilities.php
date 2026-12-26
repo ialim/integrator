@@ -21,6 +21,9 @@ final class PricingCapabilities
     /** Setting the Platform Rate and reconfirming it each day: Finance and Admins. */
     public const SET_RATE = 'pricing.platform_rate.set';
 
+    /** Approving or declining a Platform Rate change somebody else asked for: Finance and Admins. */
+    public const APPROVE_RATE = 'pricing.platform_rate.approve';
+
     /** Setting a Platform Rate that moves more than 10%, with a reason: Admins only. */
     public const OVERRIDE_RATE = 'pricing.platform_rate.override';
 
@@ -32,6 +35,7 @@ final class PricingCapabilities
         $declarations->declare(self::MANAGE_RULES, 'Changing markups and the margin floor');
         $declarations->declare(self::VIEW_RULES, 'The Pricing and rules page', CapabilityGroup::Finance, CapabilityGroup::Operations);
         $declarations->declare(self::SET_RATE, 'Setting and reconfirming the Platform Rate', CapabilityGroup::Finance);
+        $declarations->declare(self::APPROVE_RATE, 'Approving or declining a Platform Rate change', CapabilityGroup::Finance);
         $declarations->declare(self::OVERRIDE_RATE, 'Overriding the 10% check on the Platform Rate');
         $declarations->declare(self::VIEW_RATE, 'The Platform Rate page', CapabilityGroup::Finance, CapabilityGroup::Operations);
     }

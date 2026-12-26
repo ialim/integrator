@@ -4,6 +4,7 @@ namespace App\Modules\Staff\Filament;
 
 use App\Modules\Shared\Filament\ConsoleRail;
 use App\Modules\Staff\Filament\Pages\AcceptInvitationPage;
+use App\Modules\Staff\Filament\Pages\Approvals;
 use App\Modules\Staff\Filament\Pages\AuditTrail;
 use App\Modules\Staff\Filament\Pages\SignIn;
 use App\Modules\Staff\Filament\Pages\Today;
@@ -80,8 +81,8 @@ final class ConsolePanelProvider extends PanelProvider
             ->breadcrumbs(false)
             // The rail: Queues, Work, Money, Catalogue, People, Rules, Watch, each shown only when it holds a page the member can use.
             ->navigationGroups(ConsoleRail::groups())
-            // Registered explicitly: Today in Queues, the Audit trail in Watch. Other modules append their own.
-            ->pages([Today::class, AuditTrail::class])
+            // Registered explicitly: Today and Approvals in Queues, the Audit trail in Watch. Other modules append their own.
+            ->pages([Today::class, Approvals::class, AuditTrail::class])
             ->resources([StaffResource::class])
             ->renderHook(PanelsRenderHook::TOPBAR_LOGO_AFTER, fn () => ConsoleShell::title())
             ->renderHook(PanelsRenderHook::USER_MENU_BEFORE, fn () => ConsoleShell::identity())

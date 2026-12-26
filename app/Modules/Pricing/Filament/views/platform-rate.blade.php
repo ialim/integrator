@@ -1,15 +1,18 @@
 {{--
-    The Platform Rate page: the rate in force and its buttons, the rules that
+    The Platform Rate page: a change that waits for a second person, the rate in force and its buttons, the rules that
     hold for a change, and the history. "Reconfirm the rate" is one button
     whatever its state, so focus stays on it when a press turns it off: then
     it is dashed, with its reason beside it, focusable and read with it
     (UX-DR29). Operations sees one line instead of the buttons.
 --}}
 <x-filament-panels::page>
+    <x-shared::focus-listener />
     @php($rate = $this->rateToShow())
     @php($lines = $this->historyLines())
     @php($total = $this->historyCount())
     @php($offBecause = $this->reconfirmOffBecause($rate))
+    @php($waiting = $this->waitingRequest())
+    @php($refused = $this->lastRefusedRequest($rate))
 
     <div class="console-notice-region" role="status" aria-live="polite">
         @if ($notice)
@@ -17,8 +20,35 @@
         @endif
     </div>
 
+    @if ($waiting !== null)
+        @php($words = $this->requestWords($waiting))
+        <section class="console-panel" aria-labelledby="platform-rate-waiting-heading" data-waiting-request>
+            <h2 id="platform-rate-waiting-heading" class="console-panel-heading">
+                {{ $this->isOwnRequest($waiting) ? 'Your change is waiting for a second person' : 'A change is waiting for a second person' }}
+            </h2>
+            <p><strong>{{ $words->title }}</strong></p>
+            <p>Asked by {{ $waiting->requestedByName }} {{ $waiting->askedWhen() }}. The rate has not changed. The request lapses {{ $waiting->lapsesWhen() }}, or as soon as another rate goes in force.</p>
+            @if ($this->isOwnRequest($waiting))
+                <div class="console-row-actions console-approve-actions">
+                    {{ ($this->withdrawAction)(['approval' => $waiting->id]) }}
+                </div>
+            @elseif ($this->canDecideRequests())
+                <p><a class="console-link" href="{{ $this->approvalUrl($waiting) }}">Open it on the Approvals page</a></p>
+            @endif
+        </section>
+    @elseif ($refused !== null)
+        <section class="console-panel" aria-labelledby="platform-rate-refused-heading" data-refused-request>
+            <h2 id="platform-rate-refused-heading" class="console-panel-heading">{{ $refused->isDeclined() ? 'Your change was declined' : 'Your change lapsed' }}</h2>
+            <p><strong>{{ $this->requestWords($refused)->title }}</strong></p>
+            <p>{{ $refused->outcomeWords() }}. The rate was not changed by it, and you can ask again.</p>
+            <dl class="console-facts">
+                <div><dt>{{ $refused->isDeclined() ? 'The reason' : 'Why' }}</dt><dd class="console-breaks">{{ $refused->closingNote }}</dd></div>
+            </dl>
+        </section>
+    @endif
+
     <section class="console-panel" aria-labelledby="platform-rate-heading">
-        <h2 id="platform-rate-heading" class="console-panel-heading">In force now</h2>
+        <h2 id="platform-rate-heading" class="console-panel-heading" tabindex="-1">In force now</h2>
         @if ($rate === null)
             <p data-no-rate>No rate is set yet.</p>
         @else
@@ -56,7 +86,8 @@
         <ul class="console-dialog-list">
             <li>Reconfirm the rate each business day. Changing it counts as that day's reconfirmation.</li>
             <li>Change it when the market has moved more than ₦5 from the rate in force.</li>
-            <li>A change above 3% needs a second person, so it is refused here. All of a day's changes count together.</li>
+            <li>A change above 3% waits on the Approvals page for a second person. Whoever asked cannot approve it, and it lapses at the end of the day.</li>
+            <li>All of a day's changes count together towards the 3%. The count starts again from a rate that a second person approved or an Admin overrode.</li>
             <li>A change above 10% is refused as a probable typing error. Only an Admin can override that, with a reason.</li>
         </ul>
     </section>
@@ -76,6 +107,7 @@
                             <th scope="col">What</th>
                             <th scope="col" class="console-num">Rate</th>
                             <th scope="col" class="console-num">Change</th>
+                            <th scope="col">Second person</th>
                             <th scope="col">Source and spread</th>
                             <th scope="col">Reason</th>
                         </tr>
@@ -88,6 +120,7 @@
                                 <td>{{ $line->what }}</td>
                                 <td class="console-num">{{ $line->rate }}</td>
                                 <td class="console-num">{{ $line->change }}</td>
+                                <td>{{ $line->secondPerson }}</td>
                                 <td class="console-breaks">{{ $line->source }} <span class="console-muted">Spread {{ $line->spread }}</span></td>
                                 <td class="console-breaks">{{ $line->reason ?? 'None asked for' }}</td>
                             </tr>

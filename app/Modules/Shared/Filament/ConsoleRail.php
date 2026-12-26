@@ -32,6 +32,9 @@ final class ConsoleRail
     /** The staff console panel's id: a module adds its pages only to this panel. */
     public const PANEL = 'console';
 
+    /** The Approvals page's route, so a module can link to a change that waits there. */
+    public const APPROVALS_ROUTE = 'filament.'.self::PANEL.'.pages.approvals';
+
     public const ORDER = [self::QUEUES, self::WORK, self::MONEY, self::CATALOGUE, self::PEOPLE, self::RULES, self::WATCH];
 
     /**

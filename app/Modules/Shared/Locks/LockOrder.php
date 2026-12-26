@@ -24,6 +24,8 @@ final class LockOrder
         'onboarding_setting',
         // Catalogue: a Product and its Supplier Costs, after the range it is added to or moves between.
         'product',
+        // Staff: a change waiting for a second person, after every root such a change can touch.
+        'pending_approval',
         // Shared: an upload, always after the record it belongs to.
         'upload',
     ];

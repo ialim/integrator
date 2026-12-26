@@ -1,6 +1,8 @@
 <?php
 
+use App\Modules\Pricing\Actions\ApprovePlatformRateChange;
 use App\Modules\Pricing\Actions\OverridePlatformRate;
+use App\Modules\Pricing\Actions\RequestPlatformRateChange;
 use App\Modules\Shared\Actions\SealAuditEntries;
 use App\Modules\Shared\Actions\WriteAuditEntry;
 use App\Modules\Shared\Audit\Actor;
@@ -84,6 +86,18 @@ it('names the Platform Rate and marks an override of it', function () {
 
     $this->get('/console/audit-trail')->assertOk()
         ->assertSeeInOrder(['Platform rate overridden', 'Platform Rate: ', 'Rate: from 1350.00 to 13680.00', 'Override: yes', 'Platform rate set']);
+});
+
+it('names a change a second person approved, and who asked for it', function () {
+    $founder = StaffConsole::admin();
+    $finance = StaffConsole::active($founder, StaffRole::Finance, 'Bola Ade');
+    $rate = PlatformRateFactory::new()->create(['actor' => $founder]);
+    $request = app(RequestPlatformRateChange::class)->handle($finance, '1,400', 'Our bank', '0', 'The bank moved', $rate->versionId);
+    app(ApprovePlatformRateChange::class)->handle($founder, $request->id);
+    StaffConsole::signIn($this, $founder);
+
+    $this->get('/console/audit-trail')->assertOk()
+        ->assertSeeInOrder(['Platform rate approved', 'Asked by: Bola Ade', 'Change approved', 'Change that needs a second person', 'Asked by: Bola Ade']);
 });
 
 it('refuses the Audit trail page to Finance and Operations on the server, naming who can, inside the console shell', function (StaffRole $role) {

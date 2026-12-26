@@ -24,3 +24,9 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-2-5-product-images.md`
   summary: Presigned parts do not sign their size, and starting an upload is not throttled.
   evidence: The 10 MB limit applies at completion, so more can be sent and kept for up to 24 hours. Only staff upload today; settle it before Integrators upload Receipts (Epic 8).
+- source_spec: `_bmad-output/implementation-artifacts/spec-2-8-a-rate-change-above-3-needs-a-second-person.md`
+  summary: Add the price preview for real Products to a waiting rate change on the Approvals page, once Story 2.10 computes Selling Prices.
+  evidence: Story 2.8's criteria ask for it, but no price exists before 2.10. The owner chose on 26 December 2026 to leave it out until then.
+- source_spec: `_bmad-output/implementation-artifacts/spec-2-8-a-rate-change-above-3-needs-a-second-person.md`
+  summary: Show how many open Carts, Projects and Orders outside their Price Lock a waiting rate change touches, as each of them arrives.
+  evidence: Story 2.8's criteria ask for the counts, but the epics that build Carts, Projects and Orders come later. The owner chose on 26 December 2026 to leave them out until then.

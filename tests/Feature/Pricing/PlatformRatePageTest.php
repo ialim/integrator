@@ -1,11 +1,15 @@
 <?php
 
 use App\Modules\Pricing\Actions\ReconfirmPlatformRate;
+use App\Modules\Pricing\Actions\RequestPlatformRateChange;
 use App\Modules\Pricing\Actions\SetPlatformRate;
 use App\Modules\Pricing\Filament\PlatformRatePage;
 use App\Modules\Pricing\Queries\PlatformRates;
 use App\Modules\Shared\Contracts\Clock;
+use App\Modules\Staff\Actions\DeclineApproval;
+use App\Modules\Staff\Models\StaffMember;
 use App\Modules\Staff\Models\StaffRole;
+use App\Modules\Staff\Queries\Approval;
 use Database\Factories\Pricing\PlatformRateFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -28,6 +32,11 @@ beforeEach(function () {
 });
 
 afterEach(fn () => app(Clock::class)->reset());
+
+function askForRate(StaffMember $actor, string $rate): Approval
+{
+    return app(RequestPlatformRateChange::class)->handle($actor, $rate, 'Our bank, 10:45 am', '6.00', 'The bank moved', (string) app(PlatformRates::class)->inForce()?->versionId);
+}
 
 it('shows the rate, its source, spread and age, the rules and the history, with no Edit or Delete', function () {
     ($this->yesterday)();
@@ -76,6 +85,7 @@ it('sets a rate from the dialog and says so', function () {
         ->callAction('change', data: RATE_FORM)
         ->assertHasNoActionErrors()
         ->assertSet('notice', 'The Platform Rate is now ₦1,360.00 to the dollar.')
+        ->assertDispatched('refresh-sidebar')
         ->assertSee('+₦10.00, +0.74%')
         ->assertSee("Off because the rate was set today at 10:00 am by Ngozi A., which counts as today's reconfirmation. It can be reconfirmed again tomorrow.")
         ->assertSeeHtml('aria-describedby="platform-rate-off-why"');
@@ -94,19 +104,97 @@ it('shows every refused value beside its field and at the top of the dialog, all
         ->assertMountedActionModalSeeHtml('id="platform-rate-spread"');
 });
 
-it('refuses a change that needs a second person beside the rate, for Finance and Admin, with no override', function (bool $asAdmin) {
+it('offers to ask a second person for a change above 3%, for Finance and Admin, and asks only once confirmed', function (bool $asAdmin) {
     ($this->yesterday)();
     ($this->today)();
     $this->actingAs($asAdmin ? $this->admin : $this->finance, 'staff');
 
+    $page = Livewire::test(PlatformRatePage::class)
+        ->callAction('change', data: [...RATE_FORM, 'rate' => '1,400.00'])
+        ->assertActionMounted(['change', 'askSecondPerson'])
+        ->assertMountedActionModalSee('Ask a second person to approve ₦1,400.00 to the dollar?')
+        ->assertMountedActionModalSee('₦1,400.00 is 3.7% above ₦1,350.00, the rate in force. Above 3% a second person is needed.');
+
+    expect(DB::table('pending_approvals')->count())->toBe(0);
+
+    $page->callMountedAction()
+        ->assertSet('mountedActions', [])
+        ->assertSet('notice', 'Asked a second person to approve ₦1,400.00 to the dollar. The rate has not changed.');
     Livewire::test(PlatformRatePage::class)
-        ->callAction('change', data: [...RATE_FORM, 'rate' => '1,485.00'])
+        ->assertSeeInOrder(['Your change is waiting for a second person', 'Platform Rate: ₦1,350.00 to ₦1,400.00', 'at 10:00 am', 'lapses at 12:00 am on Sun 27 Dec', 'Withdraw the request…', '₦1,350.00 to the dollar']);
+
+    expect(app(PlatformRates::class)->inForce()?->rate)->toBe('1350.0000')
+        ->and(DB::table('pending_approvals')->count())->toBe(1);
+})->with([false, true]);
+
+it('refuses a second request beside the rate, saying who asked and when, and links a decider to the Approvals page', function () {
+    ($this->yesterday)();
+    ($this->today)();
+    $request = askForRate($this->finance, '1,400.00');
+    $this->actingAs($this->admin, 'staff');
+
+    Livewire::test(PlatformRatePage::class)
+        ->assertSee('A change is waiting for a second person')
+        ->assertSeeHtml('/console/approvals?request='.$request->id)
+        ->assertDontSee('Withdraw the request…')
+        ->callAction('change', data: [...RATE_FORM, 'rate' => '1,420.00'])
         ->assertHasActionErrors(['rate'])
         ->assertActionMounted('change')
-        ->assertMountedActionModalSee('Above 3% a second person is needed.');
+        ->assertMountedActionModalSee('Ngozi A. already asked for a change at 10:00 am, and it still waits.')
+        ->assertMountedActionModalSee('The change that waits for a second person lapses');
+});
 
-    expect(app(PlatformRates::class)->inForce()?->rate)->toBe('1350.0000');
-})->with([false, true]);
+it('closes both dialogs and says so when somebody else asked, or the rate changed, meanwhile', function (string $meanwhile, string $words) {
+    ($this->yesterday)();
+    ($this->today)();
+    $this->actingAs($this->finance, 'staff');
+    $page = Livewire::test(PlatformRatePage::class)
+        ->callAction('change', data: [...RATE_FORM, 'rate' => '1,400.00'])
+        ->assertActionMounted(['change', 'askSecondPerson']);
+    $meanwhile === 'asked' ? askForRate($this->admin, '1,410.00') : app(SetPlatformRate::class)->handle($this->admin, ...RATE_FORM);
+
+    $page->callMountedAction()
+        ->assertSet('mountedActions', [])
+        ->assertSet('noticeIsRefusal', true)
+        ->assertSee($words);
+    expect(DB::table('pending_approvals')->where('requested_by', $this->finance->id)->count())->toBe(0);
+})->with([
+    ['asked', 'Nothing was asked: Ada F. already asked for a change at 10:00 am'],
+    ['changed', 'Nothing was asked: the rate changed while you were confirming this. It is now ₦1,360.00 to the dollar.'],
+]);
+
+it('lets whoever asked withdraw from this page, and shows them why a request was declined or lapsed', function () {
+    ($this->yesterday)();
+    ($this->today)();
+    $this->actingAs($this->finance, 'staff');
+    $first = askForRate($this->finance, '1,400.00');
+
+    Livewire::test(PlatformRatePage::class)
+        ->callAction('withdraw', arguments: ['approval' => $first->id])
+        ->assertSet('notice', 'Withdrew the request. The rate has not changed.')
+        ->assertDispatched('console-focus', id: 'platform-rate-heading')
+        ->assertDontSee('waiting for a second person</h2>', false);
+
+    app(DeclineApproval::class)->handle($this->admin, askForRate($this->finance, '1,400.00')->id, 'The quote is from yesterday');
+    Livewire::test(PlatformRatePage::class)
+        ->assertSeeInOrder(['Your change was declined', 'Declined by Ada F. at 10:00 am', 'The quote is from yesterday']);
+
+    // Only whoever asked reads it here.
+    $this->actingAs($this->admin, 'staff');
+    Livewire::test(PlatformRatePage::class)->assertDontSee('The quote is from yesterday');
+
+    app(Clock::class)->advance('1 minute');
+    askForRate($this->finance, '1,400.00');
+    app(SetPlatformRate::class)->handle($this->admin, ...RATE_FORM);
+    $this->actingAs($this->finance, 'staff');
+    Livewire::test(PlatformRatePage::class)
+        ->assertSeeInOrder(['Your change lapsed', 'Another rate went in force: ₦1,360.00 to the dollar.']);
+
+    // A later rate ends the notice.
+    app(Clock::class)->advance('1 minute');
+    app(SetPlatformRate::class)->handle($this->admin, ...[...RATE_FORM, 'rate' => '1,361']);
+    Livewire::test(PlatformRatePage::class)->assertDontSee('Your change lapsed');
+});
 
 it('refuses Finance a probable typing error beside the rate, naming Admin', function () {
     ($this->yesterday)();
@@ -146,6 +234,7 @@ it('asks an Admin to confirm an override with a reason, then sets it', function 
     $page->setActionData(['reason' => 'The naira was re-based'])
         ->callMountedAction()
         ->assertSet('mountedActions', [])
+        ->assertDispatched('refresh-sidebar')
         ->assertSet('notice', 'The Platform Rate is now ₦13,680.00 to the dollar, set by override.')
         ->assertSee('Changed by override')
         ->assertSee('The naira was re-based');

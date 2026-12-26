@@ -31,6 +31,7 @@ final class OverridePlatformRate extends PlatformRateAction
         return $this->transaction(function () use ($actor, $rate, $source, $spread, $reason, $seenVersionId): PlatformRateInForce {
             $current = $this->lockActor($actor);
             $row = $this->lockRate();
+            $this->lockWaitingRequest($row);
             $details = $this->details($rate, $source, $spread, $reason);
             $inForce = $this->rates->inForce() ?? throw new RateChangeRefused(RateRefusal::NoRateYet, 'Nothing was changed: no rate is set yet, so there is nothing to override. Set the first rate.');
 

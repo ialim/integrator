@@ -1,7 +1,8 @@
 {{--
     Filament 5.10.3's sidebar group, unchanged except that each group's list is
     named by its label (aria-labelledby), so a screen reader announces the
-    group as a labelled list (UX-DR29). Registered ahead of Filament's own view
+    group as a labelled list (UX-DR29), and a link's count is read as its
+    tooltip's words ("2 waiting for a second person"). Registered ahead of Filament's own view
     by StaffServiceProvider; compare with
     vendor/filament/filament/resources/views/components/sidebar/group.blade.php
     when Filament is upgraded.
@@ -21,6 +22,7 @@
     use Filament\Support\Icons\Heroicon;
     use Filament\View\PanelsIconAlias;
     use Illuminate\Contracts\Support\Htmlable;
+    use Illuminate\Support\HtmlString;
     use Illuminate\Support\Str;
 
     $sidebarCollapsible = $sidebarCollapsible && filament()->isSidebarCollapsibleOnDesktop();
@@ -200,6 +202,11 @@
                 $itemBadge = $item->getBadge();
                 $itemBadgeColor = $item->getBadgeColor($itemBadge);
                 $itemBadgeTooltip = $item->getBadgeTooltip($itemBadge);
+
+                if (filled($itemBadge) && filled($itemBadgeTooltip)) {
+                    $itemBadge = new HtmlString('<span aria-hidden="true">' . e($itemBadge) . '</span><span class="sr-only">' . e($itemBadgeTooltip) . '</span>');
+                }
+
                 $itemChildItems = $item->getChildItems();
                 $itemIcon = $item->getIcon();
                 $shouldItemOpenUrlInNewTab = $item->shouldOpenUrlInNewTab();

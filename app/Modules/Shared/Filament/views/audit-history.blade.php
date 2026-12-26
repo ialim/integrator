@@ -18,7 +18,7 @@
 @else
     <ol class="console-history" aria-label="History, newest first">
         @foreach ($entries as $entry)
-            @php($changes = $words->changes($entry))
+            @php($changes = $words->changes($entry, $names))
             <li class="console-history-entry">
                 <p class="console-history-line">
                     <time datetime="{{ \App\Modules\Shared\Support\Iso8601::format($entry->occurredAt) }}">{{ \App\Modules\Shared\Formats\Format::dateTime($entry->occurredAt, $now) }}</time>:

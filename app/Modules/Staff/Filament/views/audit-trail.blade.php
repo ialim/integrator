@@ -88,7 +88,7 @@
                         <td>{{ $words->what($entry) }}</td>
                         <td>{{ $words->record($entry, $names) }}</td>
                         <td>
-                            @php($changes = $words->changes($entry))
+                            @php($changes = $words->changes($entry, $names))
                             @if ($changes === [])
                                 <span class="console-muted">No field changes</span>
                             @else

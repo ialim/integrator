@@ -24,11 +24,15 @@ final class StaffCapabilities
     /** The Audit trail page, its chain check and "Look up": Admins only. */
     public const VIEW_AUDIT = 'audit.view';
 
+    /** The Approvals page, and declining or withdrawing there; each kind of change has its own capability for deciding it. */
+    public const USE_APPROVALS = 'approvals.use';
+
     public static function declareIn(CapabilityDeclarations $declarations): void
     {
         $declarations->declare(self::TODAY, 'The Today page', CapabilityGroup::Finance, CapabilityGroup::Operations, CapabilityGroup::SupportDuties);
         $declarations->declare(self::MANAGE_STAFF, 'Managing staff accounts and their Support duties');
         $declarations->declare(self::SUPPORT_DESK, 'The Support desk', CapabilityGroup::SupportDuties);
         $declarations->declare(self::VIEW_AUDIT, 'Reading the audit trail and looking up an identifier in it');
+        $declarations->declare(self::USE_APPROVALS, 'Asking for, deciding and withdrawing changes that need a second person', CapabilityGroup::Finance);
     }
 }

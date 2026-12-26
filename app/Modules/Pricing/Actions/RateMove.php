@@ -28,10 +28,15 @@ final class RateMove
     /** "+₦18.00, +1.33%". */
     public function words(): string
     {
-        $sign = $this->to < $this->from ? "\u{2212}" : '+';
+        return $this->sign().Format::money(abs($this->to - $this->from)).', '.$this->percentWords();
+    }
+
+    /** "+1.33%". */
+    public function percentWords(): string
+    {
         $points = $this->basisPoints();
 
-        return $sign.Format::money(abs($this->to - $this->from)).', '.($points === 0 ? 'under 0.01%' : $sign.Format::percent($points));
+        return $points === 0 ? 'under 0.01%' : $this->sign().Format::percent($points);
     }
 
     /**
@@ -48,5 +53,10 @@ final class RateMove
         };
 
         return Format::money($this->to)." is {$size} ".($this->to < $this->from ? 'below' : 'above').' '.Format::money($this->from);
+    }
+
+    private function sign(): string
+    {
+        return $this->to < $this->from ? "\u{2212}" : '+';
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Modules\Shared\Providers;
 
+use App\Modules\Shared\Approvals\TwoPersonChanges;
 use App\Modules\Shared\Audit\PersonalFields;
 use App\Modules\Shared\Capabilities\CapabilityDeclarations;
 use App\Modules\Shared\Contracts\Clock;
@@ -46,6 +47,9 @@ final class SharedServiceProvider extends ServiceProvider
 
         // Which module owns each purpose a file is uploaded for (AD-14).
         $this->app->singleton(UploadPurposes::class);
+
+        // Each kind of change that needs a second person, declared by its module (AD-23).
+        $this->app->singleton(TwoPersonChanges::class);
     }
 
     public function boot(): void

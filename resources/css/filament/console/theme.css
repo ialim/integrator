@@ -814,6 +814,65 @@ h3,
     overflow-wrap: anywhere;
 }
 
+/* The Approvals page: the list, and one request opened beside it; one above the other when narrow */
+
+.console-queue {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: var(--ledger-space-4);
+}
+
+@media (min-width: 1024px) {
+    .console-queue {
+        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    }
+}
+
+.console-queue-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.console-queue-list li + li {
+    border-block-start: 1px solid var(--ledger-hairline);
+}
+
+.console-queue-item {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ledger-space-1);
+    inline-size: 100%;
+    min-height: var(--ledger-target-console);
+    padding: var(--ledger-space-2) var(--ledger-space-3);
+    background: transparent;
+    color: var(--ledger-ink);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+
+.console-queue-item[aria-current='true'] {
+    background: var(--ledger-surface-sheet);
+    box-shadow: inset 4px 0 0 var(--ledger-green);
+}
+
+.console-queue-name {
+    font-weight: 700;
+}
+
+.console-queue-subheading {
+    margin-block: var(--ledger-space-3) var(--ledger-space-1);
+    font-weight: 700;
+}
+
+.console-queue-item:focus-visible,
+.console-panel-heading:focus {
+    outline: var(--ledger-focus-width) solid var(--ledger-focus-ring);
+    outline-offset: var(--ledger-focus-gap);
+}
+
 /* Filter chips with counts (the Suppliers list; shared::filter-chips) */
 
 .console-chips {

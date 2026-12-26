@@ -71,7 +71,7 @@ Before merging any change to the `filament/filament` version in `composer.lock`:
 
 1. Diff `vendor/filament/filament/resources/views/components/sidebar/group.blade.php` against the copy in
    `app/Modules/Staff/Filament/views/vendor/filament-panels/components/sidebar/group.blade.php`. Carry over
-   Filament's changes, keep only our `aria-labelledby` change, and update the version named in the copy's
+   Filament's changes, keep only our `aria-labelledby` change and the words a count is read as, and update the version named in the copy's
    header comment.
 2. Check that every `.fi-*` class used in `resources/css/filament/console/theme.css` still exists in
    Filament's built CSS. Each missing one is a rule that silently stopped applying.

@@ -27,10 +27,22 @@ final class PlatformRates
         return $instant->setTimezone(Format::TIMEZONE)->startOfDay()->utc();
     }
 
+    /** The instant the Lagos calendar day of $instant ends: the next midnight. */
+    public static function endOfDay(CarbonImmutable $instant): CarbonImmutable
+    {
+        return $instant->setTimezone(Format::TIMEZONE)->addDay()->startOfDay()->utc();
+    }
+
     /** The Lagos calendar day of $instant, "2026-12-26". */
     public static function lagosDay(CarbonImmutable $instant): string
     {
         return $instant->setTimezone(Format::TIMEZONE)->toDateString();
+    }
+
+    /** The Platform Rate's one record, which a waiting change is about. */
+    public function id(): string
+    {
+        return PlatformRate::query()->firstOrFail()->id;
     }
 
     /** The rate in force now; null until the first one is set. */
@@ -45,6 +57,8 @@ final class PlatformRates
         $last = PlatformRateReconfirmation::query()->where('version_id', $version->id)->orderByDesc('lagos_day')->first();
         $at = $last->reconfirmed_at ?? $version->set_at;
         $by = $last->reconfirmed_by ?? $version->set_by;
+        $approvedBy = $last === null ? $version->approved_by : null;
+        $who = $this->who(array_filter([$by, $approvedBy]));
         $now = $this->clock->now();
 
         return new PlatformRateInForce(
@@ -53,11 +67,13 @@ final class PlatformRates
             rate: $version->rate,
             source: $version->source,
             spread: $version->spread,
+            setAt: $version->set_at,
             lastConfirmedAt: $at,
-            lastConfirmedBy: $this->who([$by])[$by],
+            lastConfirmedBy: $who[$by],
             wasReconfirmed: $last !== null,
             isConfirmedToday: self::lagosDay($at) === self::lagosDay($now),
             asOf: $now,
+            approvedBy: $approvedBy === null ? null : $who[$approvedBy],
         );
     }
 
@@ -77,7 +93,10 @@ final class PlatformRates
         usort($lines, fn (PlatformRateVersion|PlatformRateReconfirmation $a, PlatformRateVersion|PlatformRateReconfirmation $b): int => self::order($b) <=> self::order($a));
         $lines = array_slice($lines, 0, $limit);
 
-        $names = $this->who(array_map(fn (PlatformRateVersion|PlatformRateReconfirmation $line): string => $line instanceof PlatformRateVersion ? $line->set_by : $line->reconfirmed_by, $lines));
+        $names = $this->who(array_filter(array_merge(...array_map(
+            fn (PlatformRateVersion|PlatformRateReconfirmation $line): array => $line instanceof PlatformRateVersion ? [$line->set_by, $line->approved_by] : [$line->reconfirmed_by],
+            $lines,
+        ))));
         $now = $this->clock->now();
 
         return array_map(fn (PlatformRateVersion|PlatformRateReconfirmation $line): PlatformRateLine => $this->line($line, $names, $now), $lines);
@@ -125,6 +144,12 @@ final class PlatformRates
                 $previous === null => 'None before it',
                 default => (new RateMove(Naira::kobo($previous), Naira::kobo($version->rate)))->words(),
             },
+            secondPerson: match (true) {
+                ! $isSet => 'Not needed',
+                $version->approved_by !== null => $names[$version->approved_by],
+                $version->is_override => "None: an Admin's override",
+                default => 'Not needed',
+            },
             source: $version->source,
             spread: Naira::words(Naira::kobo($version->spread)),
             reason: $isSet ? $version->reason : null,
@@ -134,7 +159,7 @@ final class PlatformRates
     /**
      * "Ngozi A." for each id.
      *
-     * @param  list<string>  $ids
+     * @param  array<string>  $ids
      * @return array<string, string>
      */
     private function who(array $ids): array

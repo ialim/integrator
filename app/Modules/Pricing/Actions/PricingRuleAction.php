@@ -17,12 +17,14 @@ use Illuminate\Database\Eloquent\Model;
 abstract class PricingRuleAction extends Action
 {
     /**
+     * @param  string  $alsoLocked  ids of other staff members the Action's record names, locked in the same call
+     *
      * @throws AuthorizationException
      */
-    protected function lockActor(Model $actor): Model
+    protected function lockActor(Model $actor, string ...$alsoLocked): Model
     {
         $id = (string) $actor->getKey();
-        $locked = app(LockStaffMember::class)->handle($id);
+        $locked = app(LockStaffMember::class)->handle($id, ...array_values($alsoLocked));
         $current = $locked[$id] ?? throw new AuthorizationException('Only an active staff member can change Pricing rules. Nothing was changed.');
         $this->authorizeCapability($current);
 

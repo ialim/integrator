@@ -11,6 +11,7 @@ use App\Modules\Shared\Capabilities\NeedsNoCapability;
 use App\Modules\Shared\Filament\GuardedByCapability;
 use App\Modules\Staff\Capabilities\CapabilityRegistry;
 use App\Modules\Staff\Filament\Pages\AcceptInvitationPage;
+use App\Modules\Staff\Filament\Pages\Approvals;
 use App\Modules\Staff\Filament\Pages\SignIn;
 use App\Modules\Staff\Filament\Pages\Today;
 use App\Modules\Staff\Filament\StaffResource;
@@ -94,6 +95,7 @@ it('walks the Staff page, Today, sign-in and invitation pages, and the pages oth
         ->toContain(SignIn::class)
         ->toContain(AcceptInvitationPage::class)
         ->toContain(ListStaff::class)
+        ->toContain(Approvals::class)
         ->toContain(PricingAndRules::class)
         ->toContain(PlatformRatePage::class)
         ->toContain(SuppliersPage::class)
