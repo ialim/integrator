@@ -3,6 +3,7 @@
 namespace App\Modules\Pricing\Providers;
 
 use App\Modules\Pricing\Approvals\PlatformRateChange;
+use App\Modules\Pricing\Approvals\VatRateChange;
 use App\Modules\Pricing\Capabilities\PricingCapabilities;
 use App\Modules\Pricing\Filament\PlatformRatePage;
 use App\Modules\Pricing\Filament\PricingAndRules;
@@ -20,9 +21,10 @@ final class PricingServiceProvider extends ServiceProvider
             PricingCapabilities::declareIn($declarations);
         });
 
-        // A Platform Rate change above 3% waits on Staff's Approvals page (AD-23).
+        // A Platform Rate change above 3% and every VAT rate change wait on Staff's Approvals page (AD-23).
         $this->callAfterResolving(TwoPersonChanges::class, function (TwoPersonChanges $changes): void {
             $changes->declare(PlatformRateChange::KIND, PlatformRateChange::class);
+            $changes->declare(VatRateChange::KIND, VatRateChange::class);
         });
 
         // The Pricing and rules and the Platform Rate pages join the staff console only; Filament appends it to Staff's own pages.

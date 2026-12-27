@@ -14,10 +14,11 @@ final class Percentage
      * The typed value as stored, "27.5000".
      *
      * @param  string  $subject  "A markup", "The margin floor": the words for a refusal
+     * @param  int|null  $atMost  the highest whole percentage allowed, itself included
      *
      * @throws InvalidPricingInput
      */
-    public static function parse(string $typed, string $field, string $subject): string
+    public static function parse(string $typed, string $field, string $subject, ?int $atMost = null): string
     {
         // Only the outer whitespace goes: "2 5" is not 25.
         $value = trim(rtrim(trim($typed), '%'));
@@ -38,6 +39,10 @@ final class Percentage
 
         [$whole, $fraction] = array_pad(explode('.', $value, 2), 2, '');
         $whole = ltrim($whole, '0') === '' ? '0' : ltrim($whole, '0');
+
+        if ($atMost !== null && (strlen($whole) > 3 || (int) $whole > $atMost || ((int) $whole === $atMost && trim($fraction, '0') !== ''))) {
+            throw new InvalidPricingInput($field, "{$subject} cannot be above {$atMost}%.");
+        }
 
         if (strlen($whole) > 3) {
             throw new InvalidPricingInput($field, "{$subject} must be under 1,000%.");

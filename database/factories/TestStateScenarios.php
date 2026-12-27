@@ -8,6 +8,7 @@ use Database\Factories\Catalogue\SupplierBankDetailsScenario;
 use Database\Factories\Catalogue\SuppliersScenario;
 use Database\Factories\Pricing\PlatformRateRequestScenario;
 use Database\Factories\Pricing\PlatformRateScenario;
+use Database\Factories\Pricing\VatRateRequestScenario;
 use Database\Factories\Staff\ActiveFinanceScenario;
 use Database\Factories\Staff\ActiveOperationsScenario;
 use Database\Factories\Staff\FirstAdminScenario;
@@ -37,6 +38,7 @@ final class TestStateScenarios
             'platform-rate' => PlatformRateScenario::class,
             'rate-request' => PlatformRateRequestScenario::class,
             'supplier-bank-details' => SupplierBankDetailsScenario::class,
+            'vat-request' => VatRateRequestScenario::class,
         ];
     }
 }

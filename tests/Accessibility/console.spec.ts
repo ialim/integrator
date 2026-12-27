@@ -4,7 +4,7 @@ import { expectNoSidewaysScroll, expectNoViolations } from './checks';
 import { totp } from './totp';
 
 /*
- * The staff console's accessibility criteria (Stories 1.3 to 1.6 and 2.1 to 2.8),
+ * The staff console's accessibility criteria (Stories 1.3 to 1.6 and 2.1 to 2.10),
  * including the Staff page's dialogs, the Pricing and rules page's dialogs,
  * the Platform Rate page with its dialogs and its reconfirmation,
  * the Approvals page with its dialogs, as a second person and as whoever asked,
@@ -21,15 +21,16 @@ import { totp } from './totp';
  * four Products: a draft with gaps, an active one, a quarantined one and a
  * discontinued one, and a Platform Rate last confirmed yesterday, with a
  * change of it that Finance asked a second person for, and one Supplier's bank
- * details in force and another's waiting for Finance (`app:seed-test-state first-admin invited-staff
+ * details in force and another's waiting for Finance, and a change of the VAT
+ * rate an Admin asked a second person for (`app:seed-test-state first-admin invited-staff
  * active-operations active-finance product-ranges suppliers products platform-rate rate-request
- * supplier-bank-details`).
+ * supplier-bank-details vat-request`).
  * The test values match database/factories/Staff/FirstAdminFactory.php,
  * StaffAccountFactory.php, InvitedStaffScenario.php,
  * ActiveOperationsScenario.php, ActiveFinanceScenario.php and
  * database/factories/Catalogue/ProductRangesScenario.php,
  * SuppliersScenario.php, SupplierBankDetailsOnFile.php and ProductsScenario.php, and
- * database/factories/Pricing/PlatformRateScenario.php and PlatformRateRequestScenario.php.
+ * database/factories/Pricing/PlatformRateScenario.php, PlatformRateRequestScenario.php and VatRateRequestScenario.php.
  */
 const email = process.env.A11Y_STAFF_EMAIL ?? 'founder@example.test';
 const password = process.env.A11Y_STAFF_PASSWORD ?? 'ledger-test-password';
@@ -518,7 +519,7 @@ test('the Pricing and rules page: Rules group, the caption, the floor, dialogs w
         'page',
     );
 
-    const table = page.getByRole('table');
+    const table = page.getByRole('table', { name: 'Platform Markup by Product Range' });
     await expect(table.locator('caption')).toContainText('Platform Markup by Product Range');
     await expect(table.getByRole('columnheader')).toHaveText([
         'Product Range',
@@ -584,6 +585,59 @@ test('the Pricing and rules page: Rules group, the caption, the floor, dialogs w
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
     await expectWorksAt200PercentZoom(page, 'the Pricing and rules page');
+
+    // The VAT rate: a seeded change waits, with real Products now and after, and the button is off with its reason.
+    const vat = page.getByRole('region', { name: 'VAT', exact: true });
+    const status = page.locator('main').getByRole('status');
+    await expect(vat.locator('[data-vat-rate]')).toHaveText('7.5%, included in every Selling Price.');
+    await expect(vat).toContainText('VAT rate: 7.5% to 10%');
+    const preview = vat.getByRole('table');
+    await expect(preview.getByRole('columnheader')).toHaveText(['Product', 'Now', 'After']);
+    // USD 96.50 × 1.25 at ₦1,368.00: with 7.5% VAT, then with 10%.
+    const product = preview.getByRole('row', { name: /NVR-0208/ });
+    await expect(product).toContainText('₦177,391.13');
+    await expect(product).toContainText('₦181,516.50');
+    const off = vat.getByRole('button', { name: 'Change the VAT rate…' });
+    await expect(off).toHaveAttribute('aria-disabled', 'true');
+    await expect(off).toHaveAccessibleDescription(/^Off because a change already waits for a second person/);
+    await off.focus();
+    await expect(off).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // Withdrawn by keyboard: announced, and focus goes to the section.
+    await vat.getByRole('button', { name: 'Withdraw the request…' }).press('Enter');
+    await expect(dialog.getByRole('heading', { name: 'Withdraw your request?' })).toBeVisible();
+    await expectNoViolations(page, 'the withdraw VAT request dialog');
+    await dialog.getByRole('button', { name: 'Withdraw the request' }).press('Enter');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(status.filter({ hasText: 'Withdrew the request. The VAT rate has not changed.' })).toBeVisible();
+    await expect(vat.getByRole('heading', { name: 'VAT', exact: true })).toBeFocused();
+    await expect(preview).toHaveCount(0);
+
+    // Asked again: every refusal at once, listed and tied to its field, then asked by keyboard.
+    await vat.getByRole('button', { name: 'Change the VAT rate…' }).press('Enter');
+    await expect(dialog.getByRole('heading', { name: 'Ask for another VAT rate' })).toBeVisible();
+    await expectNoViolations(page, 'the VAT rate dialog');
+    const rate = dialog.getByLabel('New VAT rate, as a percentage');
+    await rate.fill('100.01');
+    await rate.press('Enter');
+    const summary = dialog.locator('[data-error-summary]');
+    await expect(summary).toContainText('There are 2 problems. Nothing was saved.');
+    await expect(summary).toBeFocused();
+    await expectErrorTiedToField(page, rate, 'The VAT rate cannot be above 100%.');
+    await expectErrorTiedToField(page, dialog.getByLabel('Reason'), 'Give a reason for the change.');
+    await expectNoViolations(page, 'the VAT rate dialog with errors');
+    await expectWorksAt200PercentZoom(page, 'the VAT rate dialog with errors');
+    await summary.getByRole('link').first().press('Enter');
+    await expect(rate).toBeFocused();
+    await rate.fill('10');
+    await dialog.getByLabel('Reason').fill('The new Finance Act raises VAT');
+    await dialog.getByRole('button', { name: 'Ask a second person' }).press('Enter');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(status.filter({ hasText: 'Asked a second person to approve this change.' })).toBeVisible();
+    await expect(vat.locator('[data-vat-rate]')).toContainText('7.5%');
+    await expect(vat).toContainText('Your change is waiting for a second person');
 });
 
 test('the Approvals page as a second person: the rail count read in words, what a change does and why two, the dialogs, a decline that needs a reason, 200% zoom', async ({
@@ -600,9 +654,9 @@ test('the Approvals page as a second person: the rail count read in words, what 
     await expectOneTopHeading(page);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Approvals');
 
-    // The Admin's own request, for a Supplier's bank details, is listed but not counted.
+    // The Admin's own requests, for a Supplier's bank details and the VAT rate, are listed but not counted.
     const list = page.getByRole('list', { name: 'Waiting for a second person' });
-    await expect(list.getByRole('button')).toHaveCount(2);
+    await expect(list.getByRole('button')).toHaveCount(3);
     const waiting = list.getByRole('button', { name: /^Platform Rate/ });
     await expect(waiting).toContainText('Platform Rate +3.4%');
     await expect(waiting).toContainText('Asked by Dayo F., Finance');
@@ -612,6 +666,10 @@ test('the Approvals page as a second person: the rail count read in words, what 
     await expect(opened).toContainText("Our bank's dollar rate at 10:45 am");
     await expect(opened).toContainText('12:00 am');
     await expect(opened).toContainText('Why two people');
+    // What real Products would cost, while it waits.
+    await expect(opened.getByRole('table').locator('caption')).toContainText('Selling Price of one unit in naira');
+    await expect(opened.getByRole('row', { name: /NVR-0208/ })).toContainText('₦177,391.13');
+    await expect(opened.getByRole('row', { name: /NVR-0208/ })).toContainText('₦183,420.87');
     await expectNoViolations(page, 'the Approvals page');
     await expectWorksAt200PercentZoom(page, 'the Approvals page');
 
@@ -687,7 +745,7 @@ test('the Platform Rate page: the rate and history, every refusal announced and 
     );
     await expect(page.locator('[data-rate]')).toHaveText('₦1,368.00 to the dollar');
 
-    const history = page.getByRole('table');
+    const history = page.getByRole('table').filter({ hasText: 'newest first' });
     await expect(history.locator('caption')).toContainText('newest first');
     await expect(history.getByRole('columnheader')).toHaveText([
         'When',
@@ -905,6 +963,25 @@ test('the Approvals page as Finance: from the Platform Rate page to an approval 
     await expect(latest).toContainText('Ada F.');
     await expect(latest).toContainText('Dayo F.');
     await expectWorksAt200PercentZoom(page, 'the Platform Rate page after an approval');
+
+    // The VAT change an Admin asked for: no button to ask on the page, and agreed to by keyboard.
+    await page.goto('/console/pricing-and-rules');
+    const vat = page.getByRole('region', { name: 'VAT', exact: true });
+    await expect(vat).toContainText('A change is waiting for a second person');
+    await expect(vat.getByRole('button', { name: /^(Change|Withdraw)/ })).toHaveCount(0);
+    await expectNoViolations(page, 'the Pricing and rules page for a second person');
+    await vat.getByRole('link', { name: 'Open it on the Approvals page' }).press('Enter');
+    await page.waitForURL('**/console/approvals?request=*');
+    await expect(heading).toHaveText('VAT rate: 7.5% to 10%');
+    await expect(page.getByRole('row', { name: /NVR-0208/ })).toContainText('₦188,416.25');
+    await expectNoViolations(page, 'a VAT change on the Approvals page');
+    await expectWorksAt200PercentZoom(page, 'a VAT change on the Approvals page');
+    await page.getByRole('button', { name: 'Approve the change…' }).press('Enter');
+    await dialog.getByRole('button', { name: 'Approve the change' }).press('Enter');
+    await expect(
+        page.locator('main').getByRole('status').filter({ hasText: 'Approved. The VAT rate is now 10%.' }),
+    ).toBeVisible();
+    await expect(page.getByRole('row', { name: /NVR-0208/ })).toHaveCount(0);
 });
 
 test('Operations: a rail of its own groups only, and the Staff page refused in words naming who can', async ({
@@ -951,7 +1028,9 @@ test('Operations: a rail of its own groups only, and the Staff page refused in w
     await expect(page.getByText('Set by an Admin. Only an Admin can change these.')).toBeVisible();
     await expect(page.getByRole('table').locator('caption')).toContainText('Platform Markup by Product Range');
     await expect(
-        page.getByRole('button', { name: /^(Add a Product Range|Change markup|Rename|Retire|Change the floor)/ }),
+        page.getByRole('button', {
+            name: /^(Add a Product Range|Change markup|Rename|Retire|Change the floor|Change the VAT rate|Withdraw)/,
+        }),
     ).toHaveCount(0);
     await expect(page.locator('main [disabled]')).toHaveCount(0);
     await expectNoViolations(page, 'the read-only Pricing and rules page');
@@ -1506,6 +1585,9 @@ test('the Products pages as Operations: chips and search, the checklist in words
     await expect(page.locator('[data-platform-markup]')).toContainText('25%, from Recorders');
     await expect(page.locator('[data-platform-markup]')).toContainText('Admin sets this');
     await expect(page.locator('[data-active-supplier]')).toContainText('Northgate Distribution Ltd');
+    // Worked out from the rate and the VAT approved earlier: ₦1,420.00 and 10%.
+    await expect(page.locator('[data-wholesale-price]')).toHaveText('USD 120.625');
+    await expect(page.locator('[data-selling-price]')).toHaveText('₦188,416.25, VAT included');
     await expect(page.locator('[data-admins-values]').locator('input, select, button')).toHaveCount(0);
     await expect(page.locator('[data-lifecycle-status]')).toContainText('Active');
     await expect(page.locator('[data-lifecycle-status]')).toContainText('On sale');

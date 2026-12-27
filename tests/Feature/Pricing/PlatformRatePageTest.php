@@ -15,6 +15,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Livewire\Livewire;
+use Tests\Support\OnSale;
 use Tests\Support\StaffConsole;
 
 uses(RefreshDatabase::class);
@@ -102,6 +103,18 @@ it('shows every refused value beside its field and at the top of the dialog, all
         ->assertMountedActionModalSee('There are 4 problems. Nothing was saved.')
         ->assertMountedActionModalSeeHtml('href="#platform-rate-spread"')
         ->assertMountedActionModalSeeHtml('id="platform-rate-spread"');
+});
+
+it('shows what a waiting change would do to a real Product, now and after', function () {
+    ($this->yesterday)();
+    ($this->today)();
+    OnSale::product($this->admin, 'NVR-0001', '100');
+    $this->actingAs($this->finance, 'staff');
+    Livewire::test(PlatformRatePage::class)->assertDontSee('What Products would cost');
+    askForRate($this->finance, '1,400.00');
+
+    Livewire::test(PlatformRatePage::class)
+        ->assertSeeInOrder(['Your change is waiting for a second person', 'What Products would cost', 'NVR-0001 · Recorder NVR-0001', '₦181,406.25', '₦188,125.00']);
 });
 
 it('offers to ask a second person for a change above 3%, for Finance and Admin, and asks only once confirmed', function (bool $asAdmin) {

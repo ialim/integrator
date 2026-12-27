@@ -83,7 +83,7 @@ abstract class PlatformRateAction extends PricingRuleAction
         }
 
         try {
-            $reason = $this->reason(self::trimmed($reason));
+            $reason = $this->reason($reason);
         } catch (InvalidPricingInput $e) {
             $errors[$e->field] = $e->getMessage();
         }
@@ -179,10 +179,5 @@ abstract class PlatformRateAction extends PricingRuleAction
         $first = PlatformRateVersion::query()->where('set_at', '<', $midnight)->orderByDesc('version')->value('rate');
 
         return [$first === null ? null : Naira::kobo((string) $first), DayStart::RateBefore];
-    }
-
-    private static function trimmed(string $typed): string
-    {
-        return (string) preg_replace('/^[\s\p{Z}]+|[\s\p{Z}]+$/u', '', $typed);
     }
 }

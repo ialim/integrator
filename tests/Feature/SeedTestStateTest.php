@@ -9,6 +9,7 @@ use App\Modules\Catalogue\Queries\SupplierBankAccounts;
 use App\Modules\Catalogue\Queries\SupplierPapers;
 use App\Modules\Catalogue\Queries\Suppliers;
 use App\Modules\Pricing\Approvals\PlatformRateChange;
+use App\Modules\Pricing\Approvals\VatRateChange;
 use App\Modules\Pricing\Queries\PlatformRates;
 use App\Modules\Pricing\Queries\PricingRules;
 use App\Modules\Shared\Contracts\Clock;
@@ -203,6 +204,20 @@ it('seeds a rate change waiting for a second person, asked by Finance', function
     $this->artisan('app:seed-test-state', ['scenarios' => ['rate-request']])->assertSuccessful();
     expect($waiting()?->id)->toBe($request?->id);
     app(Clock::class)->reset();
+});
+
+it('seeds a VAT rate change waiting for a second person, asked by the Admin', function () {
+    $waiting = fn () => app(PendingApprovals::class)->waitingAbout(VatRateChange::KIND, app(PricingRules::class)->vatRate()->id);
+    $this->artisan('app:seed-test-state', ['scenarios' => ['first-admin', 'vat-request']])->assertSuccessful();
+    $request = $waiting();
+
+    expect($request?->requestedByName)->toBe('Ada F.')
+        ->and(app(VatRateChange::class)->describe((string) $request?->changeId)->title)->toBe('VAT rate: 7.5% to 10%')
+        ->and(app(PricingRules::class)->vatRate()->words())->toBe('7.5%');
+
+    // Seeding again adds nothing.
+    $this->artisan('app:seed-test-state', ['scenarios' => ['vat-request']])->assertSuccessful();
+    expect($waiting()?->id)->toBe($request?->id);
 });
 
 it('seeds bank details in force for one Supplier and waiting for Finance for another', function () {

@@ -5,8 +5,8 @@ namespace App\Modules\Pricing\Queries;
 use App\Modules\Pricing\Actions\Percentage;
 
 /**
- * One percentage rule as other modules read it: a range's Platform Markup or
- * the margin floor, as stored ("25.0000") and in words ("25%"), with the
+ * One percentage rule as other modules read it: a range's Platform Markup,
+ * the margin floor or the VAT rate, as stored ("25.0000") and in words ("25%"), with the
  * audit subject its History is kept under.
  */
 final class RulePercent

@@ -3,6 +3,7 @@
 namespace App\Modules\Catalogue\Queries;
 
 use App\Modules\Catalogue\StatusTables\ProductStatus;
+use App\Modules\Pricing\Queries\ProductPrice;
 
 /**
  * One Product as the console reads it: every detail (null when not given,
@@ -18,6 +19,7 @@ final class ProductRecord
      * @param  array<string, mixed>  $details  detail => value, every detail staff record
      * @param  list<SupplierCostRow>  $costs  by Supplier name
      * @param  list<GoLiveLine>  $goLive  "Before it can go live", in order
+     * @param  ProductPrice|null  $price  as Pricing worked it out when this was read
      */
     public function __construct(
         public readonly string $id,
@@ -37,6 +39,7 @@ final class ProductRecord
         public readonly bool $quarantined = false,
         public readonly ?string $quarantineReason = null,
         public readonly array $goLive = [],
+        public readonly ?ProductPrice $price = null,
     ) {}
 
     public function state(): ProductStatus

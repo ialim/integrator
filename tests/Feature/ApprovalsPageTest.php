@@ -28,6 +28,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
+use Tests\Support\OnSale;
 use Tests\Support\StaffConsole;
 
 uses(RefreshDatabase::class);
@@ -105,7 +106,7 @@ function approvalsLink(string $html): string
     return trim((string) preg_replace('/\s+/', ' ', strip_tags((string) preg_replace('#<span aria-hidden="true">.*?</span>#s', '', $match[1] ?? ''))));
 }
 
-it('says everything about a waiting rate change, promising no price preview or counts', function () {
+it('says everything about a waiting rate change, and that no Product is on sale to compare', function () {
     ($this->ask)();
     app(Clock::class)->set('2026-12-26T10:40:00Z');
     StaffConsole::signIn($this, $this->second);
@@ -114,15 +115,30 @@ it('says everything about a waiting rate change, promising no price preview or c
         ->assertSeeInOrder(['Waiting for a second person', 'Platform Rate +3.4%', 'Asked by Ngozi A., Finance', 'Waiting 24 min. Above 3% needs two.', 'No longer waiting', 'No request has ended yet.'])
         ->assertSeeInOrder([
             'Platform Rate: ₦1,368.00 to ₦1,414.50', 'Ngozi A., Finance, at 11:16 am', 'The bank moved', 'Our bank, 10:45 am', '₦6.00', 'At 12:00 am on Sun 27 Dec',
-            'What approving it does', 'The rate goes from ₦1,368.00 to ₦1,414.50 to the dollar', 'Why two people', '₦1,414.50 is 3.4% above ₦1,368.00, the rate in force.',
+            'What approving it does', 'The rate goes from ₦1,368.00 to ₦1,414.50 to the dollar', 'What Products would cost', 'No Product is on sale with a price, so there is nothing to compare.', 'Why two people', '₦1,414.50 is 3.4% above ₦1,368.00, the rate in force.',
             'Approve the change…', 'Decline…',
         ])
-        ->assertDontSee('preview')->assertDontSee('Carts')
+        ->assertDontSee('Carts')
         ->assertDontSee('Withdraw the request…')
         ->getContent();
 
     expect(substr_count($html, '<h1'))->toBe(1)
         ->and(approvalsLink($html))->toBe('Approvals 1 waiting for a second person');
+});
+
+it('shows what a waiting rate change does to real Products, and no longer once it is decided', function () {
+    OnSale::product($this->admin, 'NVR-0001', '100');
+    OnSale::product($this->admin, 'NVR-0002', '10');
+    $request = ($this->ask)();
+    $this->actingAs($this->second, 'staff');
+
+    Livewire::test(Approvals::class)
+        ->assertSeeInOrder([
+            'What Products would cost', 'The two Products on sale with a price.', 'Selling Price of one unit in naira, VAT included, with no discount', 'Product', 'Now', 'After',
+            'NVR-0002 · Recorder NVR-0002', '₦18,382.50', '₦19,007.34', 'NVR-0001 · Recorder NVR-0001', '₦183,825.00', '₦190,073.44',
+        ])
+        ->callAction('decline', data: ['reason' => 'No'], arguments: ['approval' => $request->id])
+        ->assertDontSee('What Products would cost');
 });
 
 it('counts in the rail only what the person can decide, never their own, and nothing when none waits', function () {

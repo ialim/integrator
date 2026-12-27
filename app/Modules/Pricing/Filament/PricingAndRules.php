@@ -24,10 +24,10 @@ use ReflectionClass;
 use UnitEnum;
 
 /**
- * The Pricing and rules page, in the rail's Rules group (FR-13). Its one
- * section today is "Markups and the floor": a console table captioned
- * "Platform Markup by Product Range", the margin floor, and History for each
- * range and for the floor, from the audit trail.
+ * The Pricing and rules page, in the rail's Rules group (FR-13): the margin
+ * floor, the VAT rate, which a second person must agree to change
+ * ({@see ManagesVatRate}), a console table captioned "Platform Markup by
+ * Product Range", and History for each, from the audit trail.
  *
  * Admins add, rename, flag and retire ranges (Catalogue's Actions) and change
  * a markup or the floor (Pricing's), each with a required reason, in a
@@ -42,6 +42,7 @@ final class PricingAndRules extends Page
 {
     use GuardedByCapability;
     use ManagesPricingRules;
+    use ManagesVatRate;
 
     public const READ_ONLY = 'Set by an Admin. Only an Admin can change these.';
 

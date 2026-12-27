@@ -8,7 +8,7 @@ import { defineConfig, devices } from '@playwright/test';
  * Product, refused and invitation pages, the Staff, Approvals, Pricing and rules, Platform Rate, Suppliers and Product pages' dialogs (the Product's lifecycle and photo dialogs and the Supplier's paper and bank details dialogs included), the session warning and its dialog, the
  * phone notice, and the rail per role. The shared checks are in checks.ts.
  * It needs the app running with a fresh database seeded by
- * `php artisan app:seed-test-state first-admin invited-staff active-operations active-finance product-ranges suppliers products platform-rate rate-request supplier-bank-details`; CI does this
+ * `php artisan app:seed-test-state first-admin invited-staff active-operations active-finance product-ranges suppliers products platform-rate rate-request supplier-bank-details vat-request`; CI does this
  * in the `accessibility` job, with object storage and a queue worker for the photos and the Suppliers' papers. A11Y_BASE_URL points it elsewhere.
  */
 export default defineConfig({

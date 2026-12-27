@@ -4,11 +4,12 @@ namespace App\Modules\Pricing\Queries;
 
 use App\Modules\Pricing\Models\PricingSetting;
 use App\Modules\Pricing\Models\RangeMarkup;
+use Carbon\CarbonImmutable;
 use LogicException;
 
 /**
  * Reads the rules Admin sets in Pricing: each Product Range's Platform
- * Markup and the margin floor. Read-only.
+ * Markup, the margin floor and the VAT rate. Read-only.
  */
 final class PricingRules
 {
@@ -38,10 +39,32 @@ final class PricingRules
     /** The margin floor: the pre-VAT price is never below Supplier Cost × (1 + floor). */
     public function marginFloor(): RulePercent
     {
-        $floor = PricingSetting::query()->where('key', PricingSetting::MARGIN_FLOOR)->first()
-            ?? throw new LogicException('The margin floor row is missing; it is inserted by the migration that creates pricing_settings.');
+        return self::percentOf($this->setting(PricingSetting::MARGIN_FLOOR));
+    }
 
-        return new RulePercent($floor->id, $floor->getTable(), (string) $floor->percent);
+    /** The VAT rate, included in every Selling Price. */
+    public function vatRate(): RulePercent
+    {
+        return self::percentOf($this->setting(PricingSetting::VAT_RATE));
+    }
+
+    /** When the VAT rate was last changed; null while it is still the one it started at. */
+    public function vatRateChangedAt(): ?CarbonImmutable
+    {
+        $setting = $this->setting(PricingSetting::VAT_RATE);
+
+        return $setting->updated_at->equalTo($setting->created_at) ? null : $setting->updated_at;
+    }
+
+    private function setting(string $key): PricingSetting
+    {
+        return PricingSetting::query()->where('key', $key)->first()
+            ?? throw new LogicException("The {$key} row is missing from pricing_settings; a migration inserts it.");
+    }
+
+    private static function percentOf(PricingSetting $setting): RulePercent
+    {
+        return new RulePercent($setting->id, $setting->getTable(), $setting->percent);
     }
 
     private function markup(RangeMarkup $markup): RulePercent

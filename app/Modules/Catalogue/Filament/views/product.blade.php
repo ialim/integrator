@@ -12,7 +12,8 @@
     state, the Supplier Costs table (Supplier | Cost | Set on | Active) with
     "Set a cost…", and the Active Supplier and Platform Markup as text with
     "Admin sets this", no padlock (UX-DR29); an Admin sets a draft's first
-    Active Supplier there. An off "Make it active" stays visible and dashed,
+    Active Supplier there. The two prices, worked out as the page is read,
+    come last, or what is missing for them. An off "Make it active" stays visible and dashed,
     focusable, with its reason beside it, which is focusable too.
 
     Stock and content ends with the photos panel (product-photos.blade.php).
@@ -144,6 +145,26 @@
                         <dd data-platform-markup>{{ $product?->markupFrom() ?? 'From its range, once saved' }} <span class="console-muted">{{ \App\Modules\Catalogue\Filament\ProductPage::ADMIN_SETS_THIS }}</span></dd>
                     </div>
                 </dl>
+
+                @if ($product?->price !== null)
+                    <h3 class="console-panel-heading">Price now, for one unit</h3>
+                    @if ($product->price->missingWords() !== null)
+                        <p data-price-missing>{{ $product->price->missingWords() }}</p>
+                    @endif
+                    <dl class="console-facts" data-prices>
+                        <div>
+                            <dt>Wholesale Price, in US dollars</dt>
+                            <dd data-wholesale-price>{{ $product->price->wholesaleWords() }}</dd>
+                        </div>
+                        <div>
+                            <dt>Selling Price at the base tier, in naira</dt>
+                            <dd data-selling-price>{{ $product->price->sellingWords() }}</dd>
+                            @if ($product->price->floorNote() !== null)
+                                <dd class="console-muted" data-floor-sets-price>{{ $product->price->floorNote() }}</dd>
+                            @endif
+                        </div>
+                    </dl>
+                @endif
             </section>
             @else
                 <section class="console-panel console-form-section" aria-labelledby="product-{{ $id }}-heading">

@@ -90,6 +90,9 @@
                             <li>{{ $effect }}</li>
                         @endforeach
                     </ul>
+                    @if ($words->beforeAndAfter !== null)
+                        <x-shared::before-and-after id="approval-before-and-after" :table="($words->beforeAndAfter)()" />
+                    @endif
                 @endif
 
                 <h3 class="console-queue-subheading">Why two people</h3>

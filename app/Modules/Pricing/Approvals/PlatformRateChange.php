@@ -8,6 +8,8 @@ use App\Modules\Pricing\Actions\RateCheck;
 use App\Modules\Pricing\Actions\RateMove;
 use App\Modules\Pricing\Capabilities\PricingCapabilities;
 use App\Modules\Pricing\Models\PlatformRateRequest;
+use App\Modules\Pricing\Queries\PricePreview;
+use App\Modules\Shared\Approvals\BeforeAndAfter;
 use App\Modules\Shared\Approvals\ChangeWords;
 use App\Modules\Shared\Approvals\TwoPersonChange;
 use App\Modules\Shared\Formats\Format;
@@ -42,6 +44,7 @@ final class PlatformRateChange implements TwoPersonChange
                 'The history and the audit trail name both of you.',
             ],
             facts: ['Source' => $request->source, 'Spread' => Naira::words(Naira::kobo($request->spread))],
+            beforeAndAfter: fn (): BeforeAndAfter => app(PricePreview::class)->atRate($request->rate),
         );
     }
 

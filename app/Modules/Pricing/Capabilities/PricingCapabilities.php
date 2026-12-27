@@ -18,6 +18,12 @@ final class PricingCapabilities
     /** Opening the Pricing and rules page, read-only: Finance and Operations see what Admin set. */
     public const VIEW_RULES = 'pricing.rules.view';
 
+    /** Asking for a VAT rate change: Admins only. */
+    public const REQUEST_VAT = 'pricing.vat_rate.request';
+
+    /** Approving or declining a VAT rate change somebody else asked for: Finance and Admins. */
+    public const APPROVE_VAT = 'pricing.vat_rate.approve';
+
     /** Setting the Platform Rate and reconfirming it each day: Finance and Admins. */
     public const SET_RATE = 'pricing.platform_rate.set';
 
@@ -34,6 +40,8 @@ final class PricingCapabilities
     {
         $declarations->declare(self::MANAGE_RULES, 'Changing markups and the margin floor');
         $declarations->declare(self::VIEW_RULES, 'The Pricing and rules page', CapabilityGroup::Finance, CapabilityGroup::Operations);
+        $declarations->declare(self::REQUEST_VAT, 'Asking for a VAT rate change');
+        $declarations->declare(self::APPROVE_VAT, 'Approving or declining a VAT rate change', CapabilityGroup::Finance);
         $declarations->declare(self::SET_RATE, 'Setting and reconfirming the Platform Rate', CapabilityGroup::Finance);
         $declarations->declare(self::APPROVE_RATE, 'Approving or declining a Platform Rate change', CapabilityGroup::Finance);
         $declarations->declare(self::OVERRIDE_RATE, 'Overriding the 10% check on the Platform Rate');

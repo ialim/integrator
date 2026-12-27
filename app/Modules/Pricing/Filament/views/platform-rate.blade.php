@@ -28,6 +28,7 @@
             </h2>
             <p><strong>{{ $words->title }}</strong></p>
             <p>Asked by {{ $waiting->requestedByName }} {{ $waiting->askedWhen() }}. The rate has not changed. The request lapses {{ $waiting->lapsesWhen() }}, or as soon as another rate goes in force.</p>
+            <x-shared::before-and-after id="platform-rate-before-and-after" :table="($words->beforeAndAfter)()" />
             @if ($this->isOwnRequest($waiting))
                 <div class="console-row-actions console-approve-actions">
                     {{ ($this->withdrawAction)(['approval' => $waiting->id]) }}

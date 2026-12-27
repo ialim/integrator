@@ -45,6 +45,12 @@ final class PlatformRates
         return PlatformRate::query()->firstOrFail()->id;
     }
 
+    /** Only the figure in force, as stored ("1368.0000"), which prices are worked out from; null until the first is set. */
+    public function figureInForce(): ?string
+    {
+        return PlatformRate::query()->with('versionInForce')->first()?->versionInForce?->rate;
+    }
+
     /** The rate in force now; null until the first one is set. */
     public function inForce(): ?PlatformRateInForce
     {

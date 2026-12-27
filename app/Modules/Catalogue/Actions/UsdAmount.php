@@ -2,12 +2,13 @@
 
 namespace App\Modules\Catalogue\Actions;
 
+use App\Modules\Shared\Money\Money;
+
 /**
  * A USD amount as Catalogue stores a Supplier Cost: numeric(14,4), above
  * zero, kept as a string so no float ever touches it. Reads what a person
  * typed ("55", "55.00", "USD 1,234.50", "$55") and writes it back in words
- * ("USD 55.00"). No arithmetic: the Money type and every formula belong to
- * Pricing (Story 2.10).
+ * ("USD 55.00"). No arithmetic: every formula is Pricing's.
  */
 final class UsdAmount
 {
@@ -54,19 +55,14 @@ final class UsdAmount
     /** "55.0000" reads "USD 55.00"; "1234.5678" reads "USD 1,234.5678". */
     public static function words(string $stored): string
     {
-        return 'USD '.self::plain($stored, grouped: true);
+        return Money::dollars($stored)->words();
     }
 
     /** "55.0000" reads "55.00", for a form field; "55.1250" reads "55.125". */
-    public static function plain(string $stored, bool $grouped = false): string
+    public static function plain(string $stored): string
     {
         [$whole, $fraction] = array_pad(explode('.', $stored, 2), 2, '');
-        $fraction = str_pad(rtrim($fraction, '0'), 2, '0');
 
-        if ($grouped) {
-            $whole = (string) preg_replace('/\B(?=(\d{3})+(?!\d))/', ',', $whole);
-        }
-
-        return $whole.'.'.$fraction;
+        return $whole.'.'.str_pad(rtrim($fraction, '0'), 2, '0');
     }
 }

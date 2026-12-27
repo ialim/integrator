@@ -2,6 +2,7 @@
 
 namespace Tests\Architecture\Support;
 
+use PhpParser\Error;
 use PhpParser\Node;
 use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor\NameResolver;
@@ -80,13 +81,25 @@ final class SourceFiles
             return self::$cache[$file];
         }
 
-        self::$parser ??= (new ParserFactory)->createForHostVersion();
-
         $code = file_get_contents($file);
 
         if ($code === false) {
             throw new RuntimeException("Cannot read {$file}.");
         }
+
+        return self::$cache[$file] = self::parseCode($code);
+    }
+
+    /**
+     * The same for code that is not a file of its own, such as PHP inside a Blade template.
+     *
+     * @return list<Node\Stmt>
+     *
+     * @throws Error when it is not valid PHP
+     */
+    public static function parseCode(string $code): array
+    {
+        self::$parser ??= (new ParserFactory)->createForHostVersion();
 
         $ast = self::$parser->parse($code) ?? [];
 
@@ -97,7 +110,7 @@ final class SourceFiles
         /** @var list<Node\Stmt> $ast */
         $ast = $traverser->traverse($ast);
 
-        return self::$cache[$file] = $ast;
+        return $ast;
     }
 
     /**

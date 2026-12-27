@@ -57,6 +57,17 @@ final class RealScans
         return (new UuidKeyScanner)->scan([app_path()]);
     }
 
+    /** @return list<Violation> */
+    public static function moneyArithmetic(): array
+    {
+        return (new MoneyArithmeticScanner)->scan(
+            [app_path(), base_path('routes'), database_path(), resource_path('views')],
+            // The Money type's own test hands it exact decimals to round.
+            [SourceFiles::normalise(app_path('Modules/Pricing')).'/', SourceFiles::normalise(app_path('Modules/Shared/Tests/MoneyTest.php'))],
+            [SourceFiles::normalise(app_path('Modules/Shared/Money')).'/'],
+        );
+    }
+
     /**
      * Writes a violating file at a path relative to the project root, runs the
      * scan, and always deletes the file again.

@@ -13,6 +13,7 @@ use App\Modules\Catalogue\StatusTables\ProductRangeStatus;
 use App\Modules\Catalogue\StatusTables\ProductStatus;
 use App\Modules\Catalogue\StatusTables\SupplierStatus;
 use App\Modules\Pricing\Queries\PricingRules;
+use App\Modules\Pricing\Queries\ProductPrices;
 use Illuminate\Database\Eloquent\Builder;
 use LogicException;
 
@@ -21,7 +22,7 @@ use LogicException;
  * by its chips and searched with pg_trgm; one Product with its Supplier
  * Costs, its "Before it can go live" lines, the Platform Markup it takes
  * from its range (Pricing's) and its Active Supplier (Admin's), both
- * read-only; and how many Products a range holds or a Supplier has a cost
+ * read-only, and its prices as Pricing works them out now; and how many Products a range holds or a Supplier has a cost
  * for. Read-only.
  * Staff-only: Supplier Costs and Supplier names never reach an Integrator
  * surface or API.
@@ -56,7 +57,7 @@ final class Products
     /** How many edits away a SKU or model still counts as a near match. */
     private const NEAR = 2;
 
-    public function __construct(private readonly PricingRules $pricing) {}
+    public function __construct(private readonly PricingRules $pricing, private readonly ProductPrices $prices) {}
 
     /**
      * Every Product the chip lets through, by SKU; with a search, only those
@@ -287,6 +288,7 @@ final class Products
             $product->quarantined,
             $product->quarantine_reason,
             ProductGoLive::evaluate($product, $range, $activeName, $activeCost),
+            $this->prices->price($range->id, $product->active_supplier_id !== null, $activeCost),
         );
     }
 

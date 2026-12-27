@@ -100,7 +100,7 @@ final class AuditWords
     /** "staff.account_created" reads "Account created". */
     public function what(AuditEntry $entry): string
     {
-        return Str::ucfirst(str_replace('_', ' ', Str::afterLast($entry->action, '.')));
+        return self::label(Str::afterLast($entry->action, '.'));
     }
 
     /**
@@ -131,7 +131,7 @@ final class AuditWords
         $lines = [];
 
         foreach ($entry->changes as $field => $change) {
-            $label = Str::ucfirst(str_replace('_', ' ', (string) $field));
+            $label = self::label((string) $field);
 
             if ($field === self::ASKED_BY && is_string($change)) {
                 $lines[] = "{$label}: ".($names[$change] ?? $change);
@@ -171,6 +171,12 @@ final class AuditWords
         }
 
         return "The chain is intact up to sequence {$check->lastSealedSequence}.".$waiting;
+    }
+
+    /** "margin_floor_set" reads "Margin floor set"; "vat_rate_approved" reads "VAT rate approved". */
+    private static function label(string $key): string
+    {
+        return Str::ucfirst((string) preg_replace('/\bvat\b/', 'VAT', str_replace('_', ' ', $key)));
     }
 
     private function value(mixed $value): string

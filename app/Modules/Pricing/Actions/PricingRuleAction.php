@@ -36,12 +36,18 @@ abstract class PricingRuleAction extends Action
      */
     protected function reason(?string $reason): string
     {
-        $reason = trim((string) $reason);
+        $reason = self::trimmed((string) $reason);
 
         if ($reason === '') {
             throw InvalidPricingInput::noReason();
         }
 
         return $reason;
+    }
+
+    /** What was typed, without the space around it. */
+    protected static function trimmed(string $typed): string
+    {
+        return (string) preg_replace('/^[\s\p{Z}]+|[\s\p{Z}]+$/u', '', $typed);
     }
 }

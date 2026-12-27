@@ -2,6 +2,8 @@
 
 namespace App\Modules\Shared\Approvals;
 
+use Closure;
+
 /**
  * A change that needs a second person, in words for the Approvals page.
  */
@@ -15,6 +17,7 @@ final class ChangeWords
      * @param  list<string>  $effects  what approving it does, a sentence each
      * @param  array<string, string>  $facts  label => value: "Source" => "Our bank"
      * @param  array{url: string, label: string}|null  $link  the record the change is about, for a person who needs to open it first
+     * @param  (Closure(): BeforeAndAfter)|null  $beforeAndAfter  what it would do to a few real things, worked out only when asked, while the change waits
      */
     public function __construct(
         public readonly string $name,
@@ -24,5 +27,6 @@ final class ChangeWords
         public readonly array $effects,
         public readonly array $facts,
         public readonly ?array $link = null,
+        public readonly ?Closure $beforeAndAfter = null,
     ) {}
 }
